@@ -1,5 +1,11 @@
 # rvcms
 
+[![npm version](https://img.shields.io/npm/v/%40rvcms%2Fcore?label=%40rvcms%2Fcore&color=0f766e)](https://www.npmjs.com/package/@rvcms/core)
+[![npm packages](https://img.shields.io/badge/npm-%40rvcms%2F*-cb3837?logo=npm)](https://www.npmjs.com/org/rvcms)
+[![CI](https://github.com/ricko-v/rvcms/actions/workflows/ci.yml/badge.svg)](https://github.com/ricko-v/rvcms/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-1f6feb?logo=astro)](https://ricko-v.github.io/rvcms/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Code-first + Schema Studio, database-agnostic, S3-ready universal headless CMS for Next.js with an **Ant Design v6 + Tailwind CSS v4** multi-theme Admin UI (persisted in the database), **Modular Page Builder**, **Built-in Site Chrome & Dark Mode**, **Privacy-First Analytics**, and a zero-dependency **`@rvcms/client` Headless SDK**.
 
 ## Highlights
@@ -40,6 +46,15 @@ rvcms/
 
 ## Quick Start
 
+### Install in an Existing Next.js App (npm)
+
+```bash
+pnpm add @rvcms/core @rvcms/next @rvcms/db-sqlite @rvcms/storage-local
+pnpm dlx @rvcms/cli init
+```
+
+### Run from This Monorepo
+
 ```bash
 pnpm install
 pnpm build
@@ -67,6 +82,8 @@ Open:
 Copy [apps/web/.env.example](apps/web/.env.example) to `apps/web/.env.local` to configure PostgreSQL, S3 / Cloudflare R2 / MinIO, or SMTP.
 
 ## Documentation
+
+Browse the live documentation site at **https://ricko-v.github.io/rvcms/** or read the Markdown guides directly in this repository:
 
 | Guide | Description |
 | --- | --- |

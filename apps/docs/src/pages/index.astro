@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { DOC_CATALOG, WORKSPACE_PACKAGES } from '../lib/docs-meta';
+import { DOC_CATALOG, withBase, WORKSPACE_PACKAGES } from '../lib/docs-meta';
 ---
 
 <BaseLayout title="rvcms Docs — Universal Headless CMS for Next.js">
@@ -8,7 +8,7 @@ import { DOC_CATALOG, WORKSPACE_PACKAGES } from '../lib/docs-meta';
     <section class="hero-card hero-grid">
       <div class="eyebrow">
         <span class="brand-dot" style="width:7px;height:7px;" aria-hidden="true"></span>
-        <span>Documentation · v0.2.0</span>
+        <span>Documentation · v0.1.0</span>
       </div>
       <h1 class="hero-title">
         Build universal headless apps with code-first control and Studio speed.
@@ -20,22 +20,22 @@ import { DOC_CATALOG, WORKSPACE_PACKAGES } from '../lib/docs-meta';
       </p>
 
       <div class="install-bar">
-        <code>pnpm --filter @rvcms/web dev</code>
+        <code>pnpm add @rvcms/core @rvcms/next @rvcms/db-sqlite</code>
         <button
           type="button"
           class="copy-mini-btn"
           id="copy-install-btn"
-          data-cmd="pnpm install && pnpm build && pnpm --filter @rvcms/web dev"
+          data-cmd="pnpm add @rvcms/core @rvcms/next @rvcms/db-sqlite"
         >
           Copy
         </button>
       </div>
 
       <div class="hero-actions">
-        <a href="/docs/getting-started" class="btn-primary">
+        <a href={withBase('/docs/getting-started')} class="btn-primary">
           Get Started →
         </a>
-        <a href="/docs/api-and-security" class="btn-secondary">
+        <a href={withBase('/docs/api-and-security')} class="btn-secondary">
           Explore API &amp; SDK
         </a>
       </div>
@@ -48,7 +48,7 @@ import { DOC_CATALOG, WORKSPACE_PACKAGES } from '../lib/docs-meta';
       </div>
       <div class="cards-grid">
         {DOC_CATALOG.map((guide) => (
-          <a href={guide.href} class="guide-card">
+          <a href={withBase(guide.href)} class="guide-card">
             <div class="guide-card-top">
               <span class="guide-num">{String(guide.order).padStart(2, '0')}</span>
               <span class="guide-group">{guide.group}</span>

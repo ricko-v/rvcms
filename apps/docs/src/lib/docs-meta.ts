@@ -1,3 +1,11 @@
+export const BASE_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+
+export function withBase(path: string): string {
+  if (!path.startsWith('/')) return path;
+  if (path === '/') return BASE_PREFIX ? `${BASE_PREFIX}/` : '/';
+  return `${BASE_PREFIX}${path}`;
+}
+
 export interface DocMeta {
   slug: string;
   title: string;

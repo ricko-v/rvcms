@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
-import { getDocMeta, normalizeDocSlug } from '../lib/docs-meta';
+import { getDocMeta, normalizeDocSlug, withBase } from '../lib/docs-meta';
 
 interface SearchEntry {
   kind: 'page' | 'section';
@@ -46,7 +46,7 @@ export const GET: APIRoute = async () => {
     const group = meta?.group ?? 'Documentation';
     const description = meta?.description ?? '';
     const raw = entry.body ?? '';
-    const href = `/docs/${slug}`;
+    const href = withBase(`/docs/${slug}`);
 
     items.push({
       kind: 'page',
@@ -79,7 +79,7 @@ export const GET: APIRoute = async () => {
       title: 'Changelog',
       group: 'Project',
       description: 'Release notes and version history for rvcms.',
-      href: '/changelog',
+      href: withBase('/changelog'),
       body: stripMarkdown(cl.body ?? '').slice(0, 2500),
     });
   }

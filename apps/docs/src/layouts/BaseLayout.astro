@@ -1,5 +1,6 @@
 ---
 import '../styles/docs.css';
+import { BASE_PREFIX, withBase } from '../lib/docs-meta';
 
 interface Props {
   title: string;
@@ -12,6 +13,10 @@ const {
 } = Astro.props;
 
 const pathname = Astro.url.pathname;
+const logicalPath =
+  BASE_PREFIX && pathname.startsWith(BASE_PREFIX)
+    ? pathname.slice(BASE_PREFIX.length) || '/'
+    : pathname;
 const year = new Date().getFullYear();
 ---
 
@@ -39,11 +44,11 @@ const year = new Date().getFullYear();
       rel="stylesheet"
     />
   </head>
-  <body>
+  <body data-base={BASE_PREFIX}>
     <header class="site-header">
       <div class="header-inner">
         <div class="header-left">
-          <a href="/" class="brand">
+          <a href={withBase('/')} class="brand">
             <span class="brand-dot" aria-hidden="true"></span>
             <span>rvcms</span>
             <span class="brand-pill">Docs</span>
@@ -51,20 +56,20 @@ const year = new Date().getFullYear();
 
           <nav class="top-nav" aria-label="Primary">
             <a
-              href="/docs/getting-started"
-              class={pathname.startsWith('/docs/') ? 'active' : ''}
+              href={withBase('/docs/getting-started')}
+              class={logicalPath.startsWith('/docs/') ? 'active' : ''}
             >
               Guides
             </a>
             <a
-              href="/docs/api-and-security"
-              class={pathname.startsWith('/docs/api-and-security') ? 'active' : ''}
+              href={withBase('/docs/api-and-security')}
+              class={logicalPath.startsWith('/docs/api-and-security') ? 'active' : ''}
             >
               API
             </a>
             <a
-              href="/changelog"
-              class={pathname.startsWith('/changelog') ? 'active' : ''}
+              href={withBase('/changelog')}
+              class={logicalPath.startsWith('/changelog') ? 'active' : ''}
             >
               Changelog
             </a>
@@ -133,12 +138,12 @@ const year = new Date().getFullYear();
           </button>
 
           <a
-            href="http://localhost:3000"
+            href="https://github.com/ricko-v/rvcms"
             target="_blank"
             rel="noopener noreferrer"
             class="demo-link"
           >
-            Open Demo →
+            GitHub ↗
           </a>
         </div>
       </div>
@@ -150,9 +155,9 @@ const year = new Date().getFullYear();
       <div class="footer-inner">
         <span>Built with Astro · Sourced directly from <code>docs/*.md</code></span>
         <div class="footer-links">
-          <a href="/docs/getting-started">Getting Started</a>
-          <a href="/docs/api-and-security">API Reference</a>
-          <a href="/changelog">Changelog</a>
+          <a href={withBase('/docs/getting-started')}>Getting Started</a>
+          <a href={withBase('/docs/api-and-security')}>API Reference</a>
+          <a href={withBase('/changelog')}>Changelog</a>
           <span>© {year} rvcms</span>
         </div>
       </div>
@@ -226,16 +231,17 @@ const year = new Date().getFullYear();
 
       // Rewrite relative *.md links inside rendered documentation prose
       (function () {
+        var basePrefix = document.body.getAttribute('data-base') || '';
         document.querySelectorAll('.prose a[href]').forEach(function (a) {
           var href = a.getAttribute('href') || '';
           var m = href.match(/^(?:\.\/)?([a-z0-9-]+)\.md(#.*)?$/i);
           if (m) {
             var name = m[1].toLowerCase();
             var hash = m[2] || '';
-            a.setAttribute('href', name === 'changelog' ? '/changelog' + hash : '/docs/' + name + hash);
+            a.setAttribute('href', name === 'changelog' ? basePrefix + '/changelog' + hash : basePrefix + '/docs/' + name + hash);
           } else if (/^\.\.\/CHANGELOG\.md(#.*)?$/i.test(href)) {
             var h = href.includes('#') ? href.slice(href.indexOf('#')) : '';
-            a.setAttribute('href', '/changelog' + h);
+            a.setAttribute('href', basePrefix + '/changelog' + h);
           }
         });
       })();
@@ -291,7 +297,8 @@ const year = new Date().getFullYear();
 
         function loadIndex() {
           if (indexData) return Promise.resolve(indexData);
-          return fetch('/search-index.json')
+          var basePrefix = document.body.getAttribute('data-base') || '';
+          return fetch(basePrefix + '/search-index.json')
             .then(function (res) { return res.json(); })
             .then(function (data) { indexData = data; return data; })
             .catch(function () { indexData = []; return []; });

@@ -1,6 +1,6 @@
 ---
 import type { MarkdownHeading } from 'astro';
-import { DOC_GROUPS, type DocMeta } from '../lib/docs-meta';
+import { DOC_GROUPS, withBase, type DocMeta } from '../lib/docs-meta';
 import BaseLayout from './BaseLayout.astro';
 
 interface Props {
@@ -47,7 +47,7 @@ const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
               {grp.items.map((item) => (
                 <li>
                   <a
-                    href={item.href}
+                    href={withBase(item.href)}
                     class={`sidebar-link ${currentPath === item.href ? 'active' : ''}`}
                   >
                     {item.title}
@@ -63,7 +63,7 @@ const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
           <ul class="sidebar-list">
             <li>
               <a
-                href="/changelog"
+                href={withBase('/changelog')}
                 class={`sidebar-link ${currentPath === '/changelog' ? 'active' : ''}`}
               >
                 Changelog
@@ -71,12 +71,22 @@ const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
             </li>
             <li>
               <a
-                href="http://localhost:3000/admin"
+                href="https://www.npmjs.com/org/rvcms"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="sidebar-link"
               >
-                Admin Demo ↗
+                npm (@rvcms/*) ↗
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://github.com/ricko-v/rvcms"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sidebar-link"
+              >
+                GitHub Repo ↗
               </a>
             </li>
           </ul>
@@ -95,7 +105,7 @@ const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
       {(prev || next) && (
         <nav class="pager" aria-label="Pagination">
           {prev ? (
-            <a href={prev.href} class="pager-card">
+            <a href={withBase(prev.href)} class="pager-card">
               <span class="pager-label">← Previous</span>
               <span class="pager-title">{prev.title}</span>
             </a>
@@ -103,7 +113,7 @@ const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
             <div />
           )}
           {next && (
-            <a href={next.href} class="pager-card next">
+            <a href={withBase(next.href)} class="pager-card next">
               <span class="pager-label">Next →</span>
               <span class="pager-title">{next.title}</span>
             </a>
