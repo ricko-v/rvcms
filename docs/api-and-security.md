@@ -89,9 +89,9 @@ All database adapters implement the same 12 operators plus logical grouping and 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/health` | Public | Returns `{ ok, db, storage, email }` |
-| `GET` | `/schema` | Public | Public schema summary, active DB theme, `needsSetup`, localization |
+| `GET` | `/schema` | Public | Public schema summary, active DB theme, `admin.customization`, `needsSetup`, localization |
 | `GET` | `/openapi.json` | Public | Auto-generated OpenAPI 3.1.0 JSON spec |
-| `PATCH` / `PUT` | `/theme` | Admin | Persists active theme key in DB (`{ theme }`) |
+| `PATCH` / `PUT` | `/theme` | Dynamic (`theme`) | Persists `{ theme?, customization?, resetCustomization? }` in DB and returns `{ activeTheme, customization }` |
 | `GET` | `/activity` | Admin | Paginated `audit_logs` trail |
 | `GET` | `/search` | Authenticated | Global live search across collections & media (`?q=&limit=`) |
 | `POST` | `/analytics/track` | Public (rate-limited) | Records cookieless pageview beacon (`202`) |
@@ -109,15 +109,15 @@ All database adapters implement the same 12 operators plus logical grouping and 
 | `POST` | `/auth/login` | Public (rate-limited) | Signs in (`email`, `password`, optional `totpCode`) and sets HTTP-only cookie; returns `TWO_FACTOR_REQUIRED` (`401`) when 2FA is active |
 | `POST` | `/auth/logout` | Session | Deletes session and clears cookie |
 | `GET` | `/auth/me` | Public | Returns `{ user, needsSetup, permissions }` |
-| `POST` | `/auth/forgot-password` | Public (rate-limited) | Sends password reset email (anti-enumeration) |
-| `POST` | `/auth/reset-password` | Public | Consumes one-time reset token and invalidates old sessions |
-| `POST` | `/auth/change-password` | Authenticated | Changes current user's password |
+| `POST` | `/auth/forgot-password` | Public (rate-limited) | Requests password reset email; returns `{ ok, emailConfigured }` (anti-enumeration, no `sent` leak) |
+| `POST` | `/auth/reset-password` | Public (rate-limited) | Consumes one-time reset token and invalidates old sessions |
+| `POST` | `/auth/change-password` | Authenticated (rate-limited) | Changes current user's password |
 | `GET` | `/auth/sessions` | Authenticated | Lists active non-expired sessions for the current user |
 | `DELETE` | `/auth/sessions/:id` | Authenticated | Revokes a specific session owned by the current user |
 | `POST` | `/auth/sessions/revoke-others` | Authenticated | Signs out all devices except the current session |
 | `POST` | `/auth/2fa/setup` | Authenticated | Generates a new Base32 TOTP secret and `otpauth://` URI |
-| `POST` | `/auth/2fa/enable` | Authenticated | Verifies a 6-digit TOTP code and enables 2FA |
-| `POST` | `/auth/2fa/disable` | Authenticated | Disables 2FA after confirming password + 6-digit code |
+| `POST` | `/auth/2fa/enable` | Authenticated (rate-limited) | Verifies a 6-digit TOTP code and enables 2FA |
+| `POST` | `/auth/2fa/disable` | Authenticated (rate-limited) | Disables 2FA after confirming password + 6-digit code |
 | `GET` / `POST` | `/users` | Admin | List or create users (optional `sendInvite: true`) |
 | `PATCH` / `DELETE` | `/users/:id` | Admin | Update role/name or delete user (blocks self-delete) |
 | `GET` / `POST` | `/api-keys` | Admin | List or issue headless Bearer API keys |
@@ -208,18 +208,50 @@ access: {
 }
 ```
 
-## Rate Limiting & CSRF Protection
+## Admin Appearance API
+
+Manage Admin UI theme presets and appearance overrides separately from public `site_settings`:
+
+```ts
+const state = await cms.getAdminAppearance();
+// { activeTheme: 'light', customization: { primaryColor: '#4f46e5', ... } }
+
+await cms.updateAdminAppearance(
+  {
+    theme: 'dark',
+    customization: {
+      primaryColor: '#4f46e5',
+      borderRadius: 12,
+      siderBg: '#101418',
+      headerBg: '#151b23',
+      brandTitle: 'Acme Studio',
+      brandLogo: '/api/cms/media/file/logo.png',
+    },
+  },
+  reqCtx,
+);
+
+// Clear custom overrides while preserving activeTheme:
+await cms.updateAdminAppearance({ resetCustomization: true }, reqCtx);
+```
+
+All color fields require valid hex codes (`#rgb` or `#rrggbb`), `borderRadius` must be an integer in `0..20`, and `brandLogo` only accepts relative `/` paths (not `//` or `/\`) or `http(s)://` URLs.
+
+## Rate Limiting, CSRF & Security Hardening
 
 Configure directly on `createRVCMSRouteHandlers`:
 
 ```ts
 export const { GET, POST, PATCH, PUT, DELETE } = createRVCMSRouteHandlers(getCMS, {
+  trustProxy: false, // Set true ONLY behind a trusted reverse proxy
   rateLimit: {
     enabled: true,
     loginMax: 10,
     loginWindowMs: 15 * 60 * 1000,
     forgotMax: 5,
     forgotWindowMs: 15 * 60 * 1000,
+    authMutationMax: 10, // reset-password, change-password, 2fa/enable, 2fa/disable
+    authMutationWindowMs: 15 * 60 * 1000,
     formSubmitMax: 15,
     formSubmitWindowMs: 15 * 60 * 1000,
     analyticsMax: 120,
@@ -228,12 +260,16 @@ export const { GET, POST, PATCH, PUT, DELETE } = createRVCMSRouteHandlers(getCMS
   csrf: {
     enabled: true,
     allowedOrigins: ['https://admin.example.com'],
+    requireOrigin: false, // Optional strict mode requiring Origin/Referer on cookie mutations
   },
 });
 ```
 
-- Exceeded limits return **`429 Too Many Requests`** with a `Retry-After` header.
-- Cookie-authenticated state-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) verify `Sec-Fetch-Site`, `Origin`, and `Referer` headers; `Bearer` API key requests bypass CSRF checks for headless/server-to-server integrations.
+- **Rate Limiting & Anti-Spoofing**: Exceeded limits return **`429 Too Many Requests`** with `Retry-After`. `login` enforces both per-IP and per-account buckets. `X-Forwarded-For`, `X-Real-IP`, and `X-Forwarded-Host` are **ignored unless `trustProxy: true`**.
+- **CSRF Protection**: Cookie-authenticated state-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) verify `Sec-Fetch-Site` (blocking `cross-site` and mismatched `same-site`), `Origin`, and `Referer`; `Bearer` API key requests bypass CSRF checks for headless/server-to-server integrations.
+- **Webhook SSRF Protection**: Dynamic webhooks validate targets with `validateWebhookUrl()` and `assertPublicWebhookDns()`, block non-`http(s)` schemes, credentials in URLs, `localhost`, `.local`, `.internal`, cloud metadata (`169.254.169.254`), and private/loopback/reserved IPv4 & IPv6 ranges (including IPv4-mapped `::ffff:*`), and set `redirect: 'error'`. Set `allowPrivateWebhookUrls: true` in `defineConfig()` only for trusted local development.
+- **Media Stored XSS Protection**: `MediaService` blocks active content types and extensions by default (`text/html`, `application/xhtml+xml`, `javascript`, `xml`, `.html`, `.htm`, `.js`, `.php`, etc.; opt-in via `allowDangerousMimeTypes`). `GET /api/cms/media/file/*` always sets `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`, and forces `Content-Disposition: attachment` for non-inline-safe MIME types (including `image/svg+xml`).
+- **RBAC & Redirect Safety**: `analytics_events.delete` is restricted to `admin`; `document_comments` `update`/`delete` are restricted to `admin` or the comment's author (`authorId`). Redirect targets, proxy middleware, and Draft Preview routes enforce `validateSafeRedirectUrl()` / `sanitizeRelativeRedirect()` to block `javascript:`, `data:`, `//evil.com`, and `/\evil.com`.
 
 ## Verifying Webhook Signatures
 

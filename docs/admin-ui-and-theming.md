@@ -2,13 +2,60 @@
 
 The Admin UI lives in `@rvcms/next/admin` as a clean React client bundle built on **Ant Design v6**, **Tailwind CSS v4**, and **TipTap v3**. It contains zero runtime imports from `@rvcms/core` or any `node:*` module.
 
-## Multi-Theme System (Persisted in Database)
+## Zero-Config Styling (`@rvcms/next/admin.css`)
 
-Unlike browser-cookie themes, the active theme is stored in your CMS database (global key `__rvcms_admin_settings`), so all users see a consistent brand appearance across devices.
+Import the pre-compiled Admin stylesheet in `src/app/(rvcms)/admin/layout.tsx`:
+
+```tsx
+import '@rvcms/next/admin.css';
+import { AntdRegistry } from '@ant-design/nextjs-registry';
+import type { ReactNode } from 'react';
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
+  return <AntdRegistry>{children}</AntdRegistry>;
+}
+```
+
+`@rvcms/next/admin.css` ships pre-compiled Tailwind v4 layout utilities, Ant Design v6 CSS layer ordering, semantic theme token mappings (`--color-canvas`, `--color-surface`, `--color-border`, etc.), and TipTap prose rules — so host apps do **not** need Tailwind CSS configured just to run `/admin`.
+
+## Fixed Scrollable Sidebar & Sticky Top Bar
+
+The Admin shell pins the desktop sidebar to the viewport (`100dvh`, `position: sticky`) with:
+- A pinned brand logo header (`shrink-0`).
+- An independently scrollable menu area (`overscroll-behavior: contain`) with a thin theme-matched scrollbar.
+- A sticky top header bar (`z-20`) keeping Command Palette (`⌘K`), **Appearance**, theme selector, and account controls always reachable on long editor pages.
+
+## Multi-Theme System & Admin Appearance Studio (Persisted in Database)
+
+Unlike browser-cookie themes, Admin UI theme settings are stored in your CMS database (global key `__rvcms_admin_settings`), completely independent from your public storefront `site_settings`, so all editors see a consistent workspace appearance across devices.
+
+### 4 Built-In Studio Presets
+
+Starting in `@rvcms/core@0.1.2`, `DEFAULT_THEME_PRESETS` includes four curated presets out of the box (no manual config required):
+
+| Key | Label | Accent | Notes |
+| --- | --- | --- | --- |
+| `light` | **Studio Light** | `#0f766e` | Crisp neutral canvas (`#f4f6f5`) + white surfaces |
+| `dark` | **Obsidian Dark** | `#2dd4bf` | Deep slate dark mode (`#0b0e11` / `#12161c`) |
+| `compact` | **Studio Compact** | `#0f766e` | Higher-density Ant Design `compact` algorithm |
+| `editorial` | **Warm Paper** | `#c2410c` | Editorial parchment surfaces (`#f6f1e9` / `#fdfaf5`) |
+
+Sidebar and header backgrounds automatically inherit each preset's `colorBgContainer` (for example, `#fdfaf5` in **Warm Paper**).
+
+### Admin UI Appearance Modal
+
+Click **Appearance** (palette icon) in the Admin top bar (gated by the `theme` system permission and `allowUserSwitch`) to live-preview and persist custom overrides independently from public `site_settings`:
+
+- **Base Theme Preset** — Switch between built-in or custom presets.
+- **Primary Accent Color** — AntD `ColorPicker` + curated quick swatches.
+- **Corner Radius** — `Sharp (4px)`, `Default (8px)`, `Soft (12px)`, or `Rounded (16px)`.
+- **Sidebar & Header Background** — Optional hex color overrides (clear anytime to follow the active preset).
+- **Admin Brand Title & Logo URL** — Optional Admin-only branding overrides (validated safe relative path or `http(s)` URL).
+- **Reset Defaults** — Clears all custom overrides while keeping the selected base preset.
 
 - On SSR, `AdminPage` reads `await cms.getActiveTheme()` and passes `initialTheme` to `<RVCMSAdminApp />`.
-- Admins can switch themes from the header dropdown or the Command Palette (`⌘K`), triggering `PATCH /api/cms/theme`.
-- Ant Design v6 CSS variables (`cssVar: { key: 'rvcms' }`) are mapped into Tailwind v4 utility tokens via `@theme inline` in `globals.css`.
+- Switching presets or saving overrides persists via `PATCH /api/cms/theme` and updates live across all sessions.
+- Ant Design v6 CSS variables (`cssVar: { key: 'rvcms' }`) are mapped into Tailwind v4 utility tokens via `@theme inline` inside `@rvcms/next/admin.css`.
 
 ### Custom Theme Presets
 

@@ -26,13 +26,41 @@ Visit:
 
 > **Important:** After editing `rvcms.config.ts` (adding collections, fields, `softDelete`, `versions`, or `localization`), restart the Next.js dev server or run `rvcms db:sync` so `syncSchema()` applies additive tables and columns.
 
-## 2. Integrate into an Existing Next.js App Router Project
+## 2. Create a New App with `create-rvcms` (Recommended)
 
-> **Starting fresh?** Scaffold a complete Next.js + rvcms app in one command with `create-rvcms` (supports `minimal`, `blog`, and `landing` templates, SQLite/PostgreSQL, Local/S3 storage, and Console/SMTP email):
->
-> ```bash
-> pnpm create rvcms my-app
-> ```
+Scaffold a complete, ready-to-run Next.js App Router + `rvcms` project in one command (zero runtime dependencies):
+
+```bash
+pnpm create rvcms my-app
+# or
+npx create-rvcms my-app
+```
+
+Or run non-interactively with flags:
+
+```bash
+pnpm create rvcms my-app \
+  --template landing \
+  --db sqlite \
+  --storage local \
+  --email console \
+  --yes
+```
+
+| Flag | Values | Default |
+| --- | --- | --- |
+| `--template <name>` | `minimal`, `blog`, `landing` | `landing` |
+| `--db <adapter>` | `sqlite`, `postgres` | `sqlite` |
+| `--storage <adapter>` | `local`, `s3` | `local` |
+| `--email <adapter>` | `console`, `smtp` | `console` |
+| `--pm <manager>` | `pnpm`, `npm`, `yarn`, `bun` | auto-detected |
+| `--install` / `--no-install` | boolean | prompt (`false` with `-y`) |
+| `-y, --yes` | skip interactive prompts | `false` |
+| `--force` | allow scaffolding into a non-empty folder | `false` |
+
+All three starter templates come pre-configured with `@rvcms/next/admin.css`, hardened Draft Preview routes (`sanitizeRelativeRedirect`), and global `accentColor` & `backgroundColor` from `site_settings` injected in `src/app/layout.tsx`.
+
+## 3. Integrate into an Existing Next.js App Router Project
 
 ### Install Packages
 
