@@ -3,6 +3,7 @@
 import {
   ApiOutlined,
   AppstoreOutlined,
+  BgColorsOutlined,
   CloudServerOutlined,
   DashboardOutlined,
   DatabaseOutlined,
@@ -47,6 +48,7 @@ import {
   Select,
   Space,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import type { ItemType } from 'antd/es/menu/interface';
@@ -54,6 +56,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AdminSchemaResponse, RVCMSApiClient } from '../lib/api-client.js';
 import { useRVCMSTheme } from '../theme/theme-provider.js';
 import { AccountSecurityModal } from './account-security-modal.js';
+import { AdminAppearanceModal } from './admin-appearance-modal.js';
 import { CommandPalette } from './command-palette.js';
 
 export interface AdminShellProps {
@@ -185,10 +188,17 @@ export function AdminShell({
   children,
 }: AdminShellProps) {
   const { message } = App.useApp();
-  const { themeKey, presets, allowUserSwitch, savingTheme, setThemeKey } =
-    useRVCMSTheme();
+  const {
+    themeKey,
+    presets,
+    allowUserSwitch,
+    savingTheme,
+    effectiveCustomization,
+    setThemeKey,
+  } = useRVCMSTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [appearanceModalOpen, setAppearanceModalOpen] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -214,7 +224,19 @@ export function AdminShell({
   const canSys = (key: keyof UserPermissionsMap['system']) =>
     permissions?.system?.[key] ?? user.role === 'admin';
 
-  const brandTitle = schema.admin.branding.title ?? 'rvcms';
+  const defaultBrandTitle = schema.admin.branding.title ?? 'rvcms';
+  const brandTitle =
+    effectiveCustomization.brandTitle?.trim() || defaultBrandTitle;
+  const rawBrandLogo =
+    effectiveCustomization.brandLogo?.trim() || schema.admin.branding.logo || '';
+  const brandLogo =
+    (rawBrandLogo.startsWith('/') &&
+      !rawBrandLogo.startsWith('//') &&
+      !rawBrandLogo.startsWith('/\\')) ||
+    rawBrandLogo.startsWith('https://') ||
+    rawBrandLogo.startsWith('http://')
+      ? rawBrandLogo
+      : '';
   const userCollections = schema.collections.filter(
     (c) =>
       !c.admin?.hidden &&
@@ -390,16 +412,24 @@ export function AdminShell({
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-white">
-          {brandTitle.slice(0, 2).toUpperCase()}
-        </div>
-        <Typography.Text strong className="text-base tracking-tight">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-5">
+        {brandLogo ? (
+          <img
+            src={brandLogo}
+            alt={brandTitle}
+            className="h-8 w-8 shrink-0 rounded-lg object-cover"
+          />
+        ) : (
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-white">
+            {brandTitle.slice(0, 2).toUpperCase()}
+          </div>
+        )}
+        <Typography.Text strong className="truncate text-base tracking-tight">
           {brandTitle}
         </Typography.Text>
       </div>
-      <div className="flex-1 overflow-y-auto py-3">
+      <div className="rvcms-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}
@@ -418,7 +448,14 @@ export function AdminShell({
         breakpoint="lg"
         collapsedWidth={0}
         trigger={null}
-        className="hidden border-r border-border lg:block"
+        style={{
+          position: 'sticky',
+          top: 0,
+          height: '100dvh',
+          alignSelf: 'flex-start',
+          overflow: 'hidden',
+        }}
+        className="rvcms-admin-sider hidden shrink-0 border-r border-border lg:block"
       >
         {sidebarContent}
       </Layout.Sider>
@@ -428,14 +465,22 @@ export function AdminShell({
         placement="left"
         size="default"
         onClose={() => setMobileOpen(false)}
-        styles={{ body: { padding: 0 } }}
+        styles={{
+          body: {
+            padding: 0,
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          },
+        }}
         className="lg:hidden"
       >
         {sidebarContent}
       </Drawer>
 
       <Layout className="bg-canvas">
-        <Layout.Header className="flex h-16 items-center justify-between border-b border-border px-4 sm:px-6">
+        <Layout.Header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Button
               type="text"
@@ -461,34 +506,45 @@ export function AdminShell({
 
           <Space size={12}>
             {allowUserSwitch && canSys('theme') && (
-              <Select
-                size="small"
-                loading={savingTheme}
-                disabled={savingTheme}
-                value={themeKey}
-                onChange={(nextKey) => {
-                  void setThemeKey(nextKey)
-                    .then(() => {
-                      message.success(
-                        `Theme saved to database: ${presets[nextKey]?.label ?? nextKey}`,
-                      );
-                    })
-                    .catch((err) => {
-                      message.error(
-                        err instanceof Error
-                          ? err.message
-                          : 'Failed to save theme',
-                      );
-                    });
-                }}
-                suffix={<SkinOutlined />}
-                popupMatchSelectWidth={false}
-                className="min-w-[144px]"
-                options={Object.entries(presets).map(([key, preset]) => ({
-                  value: key,
-                  label: preset.label,
-                }))}
-              />
+              <>
+                <Tooltip title="Customize Admin Appearance">
+                  <Button
+                    size="small"
+                    icon={<BgColorsOutlined />}
+                    onClick={() => setAppearanceModalOpen(true)}
+                  >
+                    <span className="hidden md:inline">Appearance</span>
+                  </Button>
+                </Tooltip>
+                <Select
+                  size="small"
+                  loading={savingTheme}
+                  disabled={savingTheme}
+                  value={themeKey}
+                  onChange={(nextKey) => {
+                    void setThemeKey(nextKey)
+                      .then(() => {
+                        message.success(
+                          `Theme saved to database: ${presets[nextKey]?.label ?? nextKey}`,
+                        );
+                      })
+                      .catch((err) => {
+                        message.error(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to save theme',
+                        );
+                      });
+                  }}
+                  suffix={<SkinOutlined />}
+                  popupMatchSelectWidth={false}
+                  className="min-w-[144px]"
+                  options={Object.entries(presets).map(([key, preset]) => ({
+                    value: key,
+                    label: preset.label,
+                  }))}
+                />
+              </>
             )}
 
             <Dropdown
@@ -555,6 +611,12 @@ export function AdminShell({
         user={user}
         permissions={permissions}
         onNavigate={onNavigate}
+      />
+
+      <AdminAppearanceModal
+        open={appearanceModalOpen}
+        onClose={() => setAppearanceModalOpen(false)}
+        defaultBrandTitle={defaultBrandTitle}
       />
 
       <AccountSecurityModal

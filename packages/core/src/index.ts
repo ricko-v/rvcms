@@ -128,10 +128,12 @@ export type {
 } from './types/adapters.js';
 
 export type {
+  AdminAppearanceState,
   AdminBrandingConfig,
   AdminConfig,
   AdminThemeAlgorithm,
   AdminThemeConfig,
+  AdminThemeCustomization,
   AdminThemePreset,
   AuthConfig,
   LocaleDefinition,

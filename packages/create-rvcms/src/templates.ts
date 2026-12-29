@@ -15,8 +15,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     '@ant-design/icons': '^6.3.4',
     '@ant-design/nextjs-registry': '^1.3.0',
     '@rvcms/client': '^0.1.0',
-    '@rvcms/core': '^0.1.0',
-    '@rvcms/next': '^0.1.1',
+    '@rvcms/core': '^0.1.1',
+    '@rvcms/next': '^0.1.2',
     '@tiptap/extension-image': '^3.35.3',
     '@tiptap/react': '^3.35.3',
     '@tiptap/starter-kit': '^3.35.3',
@@ -236,6 +236,14 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
         fields: [
           field.text('siteName', { defaultValue: '${opts.projectName}' }),
           field.text('tagline', { defaultValue: 'Powered by rvcms + Next.js' }),
+          field.text('accentColor', {
+            defaultValue: '#0f766e',
+            admin: { component: 'color' },
+          }),
+          field.text('backgroundColor', {
+            defaultValue: '#f6f3ee',
+            admin: { component: 'color' },
+          }),
         ],
       },
     ],`;
@@ -324,6 +332,14 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
         fields: [
           field.text('siteName', { defaultValue: '${opts.projectName}' }),
           field.text('tagline', { defaultValue: 'Stories, guides, and release notes.' }),
+          field.text('accentColor', {
+            defaultValue: '#0f766e',
+            admin: { component: 'color' },
+          }),
+          field.text('backgroundColor', {
+            defaultValue: '#f6f3ee',
+            admin: { component: 'color' },
+          }),
         ],
       },
     ],`;
@@ -458,6 +474,10 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
             defaultValue: '#0f766e',
             admin: { component: 'color' },
           }),
+          field.text('backgroundColor', {
+            defaultValue: '#f6f3ee',
+            admin: { component: 'color' },
+          }),
           field.text('homePageSlug', { defaultValue: 'home' }),
         ],
       },
@@ -504,6 +524,22 @@ body {
 
 a {
   color: inherit;
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rv-card a:not(.rv-btn) {
+  color: var(--accent);
+}
+
+.rv-link {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .rv-container {
@@ -861,8 +897,7 @@ export function LandingBlocks({ sections }: { sections: unknown }) {
 }
 
 function buildLandingHomePage(): string {
-  return `import type { CSSProperties } from 'react';
-import Link from 'next/link';
+  return `import Link from 'next/link';
 import { getCMS } from '@/cms/rvcms.config';
 import { LandingBlocks } from '@/components/landing-blocks';
 
@@ -876,7 +911,6 @@ export default async function HomePage() {
   const siteName = String(settings.siteName ?? 'rvcms Landing');
   const tagline = String(settings.tagline ?? 'Modular landing pages powered by rvcms.');
   const homeSlug = String(settings.homePageSlug ?? 'home').trim() || 'home';
-  const accent = typeof settings.accentColor === 'string' ? settings.accentColor : '#0f766e';
 
   const pagesRes = await cms.find(
     'pages',
@@ -894,7 +928,7 @@ export default async function HomePage() {
   const homePage = pagesRes.docs[0];
 
   return (
-    <main className="rv-container" style={{ '--accent': accent } as CSSProperties}>
+    <main className="rv-container">
       <header className="rv-header">
         <Link href="/" className="rv-brand">{siteName}</Link>
         <Link href="/admin" className="rv-btn">Open Admin →</Link>
@@ -1111,7 +1145,8 @@ export default async function AdminPage() {
 }
 `,
     'src/app/layout.tsx': `import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { getCMS } from '@/cms/rvcms.config';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -1119,9 +1154,34 @@ export const metadata: Metadata = {
   description: 'Powered by rvcms + Next.js',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+function safeHex(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  let accent = '#0f766e';
+  let bg = '#f6f3ee';
+
+  try {
+    const cms = await getCMS();
+    const settings = await cms.getGlobal('site_settings', {
+      req: { user: null, overrideAccess: true },
+    });
+    accent = safeHex(settings.accentColor, accent);
+    bg = safeHex(settings.backgroundColor, bg);
+  } catch {
+    // Fallback to default palette if database is not yet initialized (e.g. static build).
+  }
+
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      style={{ '--accent': accent, '--bg': bg } as CSSProperties}
+    >
       <body>{children}</body>
     </html>
   );

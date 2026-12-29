@@ -118,6 +118,19 @@ html {
   margin: 0.5rem 0;
 }
 
+.rvcms-admin-sider .ant-layout-sider-children {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rvcms-sidebar-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ant-color-border) 85%, transparent) transparent;
+}
+
 .rvcms-tiptap-content ul {
   list-style: disc;
 }

@@ -1,5 +1,7 @@
 import type {
   ActiveSessionSummary,
+  AdminAppearanceState,
+  AdminThemeCustomization,
   AnalyticsSummary,
   AuthUser,
   BaseDocument,
@@ -26,6 +28,9 @@ import type {
 } from '@rvcms/core';
 
 export interface AdminSchemaResponse extends SchemaSummary {
+  admin: SchemaSummary['admin'] & {
+    customization?: AdminThemeCustomization;
+  };
   needsSetup: boolean;
 }
 
@@ -922,11 +927,19 @@ export class RVCMSApiClient {
     });
   }
 
-  setTheme(theme: string): Promise<{ activeTheme: string }> {
-    return this.request<{ activeTheme: string }>('/theme', {
+  setTheme(theme: string): Promise<AdminAppearanceState> {
+    return this.updateAdminAppearance({ theme });
+  }
+
+  updateAdminAppearance(input: {
+    theme?: string;
+    customization?: AdminThemeCustomization;
+    resetCustomization?: boolean;
+  }): Promise<AdminAppearanceState> {
+    return this.request<AdminAppearanceState>('/theme', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ theme }),
+      body: JSON.stringify(input),
     });
   }
 

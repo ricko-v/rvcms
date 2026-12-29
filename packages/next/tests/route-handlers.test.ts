@@ -610,7 +610,10 @@ describe('@rvcms/next Local API & REST route handlers', () => {
       makeCtx('theme'),
     );
     expect(saveThemeRes.status).toBe(200);
-    expect(await saveThemeRes.json()).toEqual({ activeTheme: 'dark' });
+    expect(await saveThemeRes.json()).toEqual({
+      activeTheme: 'dark',
+      customization: {},
+    });
 
     const schemaAfterTheme = (await (
       await handlers.GET(
@@ -1347,5 +1350,99 @@ describe('@rvcms/next Local API & REST route handlers', () => {
     const sysLabels = sysGroup?.children?.map((c) => c.label) ?? [];
     expect(sysLabels).toContain('Menus');
     expect(sysLabels).not.toContain('Users');
+  });
+
+  it('persists independent admin appearance settings via PATCH /theme and returns them in GET /schema', async () => {
+    const getCMS = createLocalCMS(
+      {
+        db: sqliteAdapter({ url: ':memory:' }),
+        collections: [],
+      },
+      { cacheKey },
+    );
+    const handlers = createRVCMSRouteHandlers(getCMS);
+
+    const setupRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'theme-admin@rvcms.dev',
+          password: 'password123',
+        }),
+      }),
+      makeCtx('auth/setup'),
+    );
+    const cookie = extractCookiePair(setupRes.headers.get('set-cookie'));
+
+    // Rejects invalid color
+    const badRes = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/theme', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ customization: { primaryColor: 'red' } }),
+      }),
+      makeCtx('theme'),
+    );
+    expect(badRes.status).toBe(400);
+
+    // Saves custom appearance independently
+    const patchRes = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/theme', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          theme: 'dark',
+          customization: {
+            primaryColor: '#4f46e5',
+            borderRadius: 12,
+            brandTitle: 'Studio Admin',
+          },
+        }),
+      }),
+      makeCtx('theme'),
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toEqual({
+      activeTheme: 'dark',
+      customization: {
+        primaryColor: '#4f46e5',
+        borderRadius: 12,
+        brandTitle: 'Studio Admin',
+      },
+    });
+
+    // Reflected in GET /schema
+    const schemaRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/schema'),
+      makeCtx('schema'),
+    );
+    const schemaBody = (await schemaRes.json()) as {
+      admin: {
+        theme: { defaultTheme: string };
+        customization?: { primaryColor?: string; borderRadius?: number; brandTitle?: string };
+      };
+    };
+    expect(schemaBody.admin.theme.defaultTheme).toBe('dark');
+    expect(schemaBody.admin.customization).toEqual({
+      primaryColor: '#4f46e5',
+      borderRadius: 12,
+      brandTitle: 'Studio Admin',
+    });
+
+    // Resets customization cleanly
+    const resetRes = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/theme', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ resetCustomization: true }),
+      }),
+      makeCtx('theme'),
+    );
+    expect(resetRes.status).toBe(200);
+    expect(await resetRes.json()).toEqual({
+      activeTheme: 'dark',
+      customization: {},
+    });
   });
 });

@@ -9,7 +9,10 @@ import {
   RVCMSApiClient,
   type AdminSchemaResponse,
 } from './lib/api-client.js';
-import { RVCMSThemeProvider } from './theme/theme-provider.js';
+import {
+  RVCMSThemeProvider,
+  type UpdateAppearanceInput,
+} from './theme/theme-provider.js';
 import { ActivityView } from './views/activity-view.js';
 import { ApiDocsView } from './views/api-docs-view.js';
 import { ApiKeysView } from './views/api-keys-view.js';
@@ -386,9 +389,9 @@ export function RVCMSAdminApp({
     }
   }, [api]);
 
-  const handleThemeChange = useCallback(
-    async (nextKey: string) => {
-      const res = await api.setTheme(nextKey);
+  const handleAppearanceChange = useCallback(
+    async (input: UpdateAppearanceInput) => {
+      const res = await api.updateAdminAppearance(input);
       setSchema((prev) =>
         prev
           ? {
@@ -399,6 +402,7 @@ export function RVCMSAdminApp({
                   ...prev.admin.theme,
                   defaultTheme: res.activeTheme,
                 },
+                customization: res.customization,
               },
             }
           : prev,
@@ -411,7 +415,8 @@ export function RVCMSAdminApp({
     <RVCMSThemeProvider
       themeConfig={schema?.admin.theme}
       initialTheme={initialTheme}
-      onThemeChange={handleThemeChange}
+      customization={schema?.admin.customization}
+      onAppearanceChange={handleAppearanceChange}
     >
       {booting ? (
         <div className="flex min-h-screen items-center justify-center bg-canvas">

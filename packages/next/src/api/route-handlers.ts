@@ -12,6 +12,7 @@ import {
   ValidationError,
   validateSafeRedirectUrl,
   validateWebhookUrl,
+  type AdminThemeCustomization,
   type BaseDocument,
   type DocumentStatus,
   type FindQuery,
@@ -349,9 +350,9 @@ export function createRVCMSRouteHandlers(
       }
 
       if (method === 'GET' && first === 'schema' && segments.length === 1) {
-        const [needsSetup, activeTheme] = await Promise.all([
+        const [needsSetup, appearance] = await Promise.all([
           cms.auth.hasUsers().then((has) => !has),
-          cms.getActiveTheme(),
+          cms.getAdminAppearance(),
         ]);
         const summary = cms.getSchemaSummary();
         return jsonResponse({
@@ -360,8 +361,9 @@ export function createRVCMSRouteHandlers(
             ...summary.admin,
             theme: {
               ...summary.admin.theme,
-              defaultTheme: activeTheme,
+              defaultTheme: appearance.activeTheme,
             },
+            customization: appearance.customization,
           },
           needsSetup,
         });
@@ -986,7 +988,7 @@ export function createRVCMSRouteHandlers(
         }
       }
 
-      // Admin theme persistence route (stored in database)
+      // Admin theme & appearance persistence route (stored in database)
       if (
         (method === 'PATCH' || method === 'PUT') &&
         first === 'theme' &&
@@ -997,11 +999,23 @@ export function createRVCMSRouteHandlers(
           throw new ForbiddenError('Theme switching is disabled in config.');
         }
         const body = await readJsonBody(request);
-        const activeTheme = await cms.setActiveTheme(
-          String(body.theme ?? ''),
+        const result = await cms.updateAdminAppearance(
+          {
+            ...(typeof body.theme === 'string' ? { theme: body.theme } : {}),
+            ...(body.customization &&
+            typeof body.customization === 'object' &&
+            !Array.isArray(body.customization)
+              ? {
+                  customization: body.customization as AdminThemeCustomization,
+                }
+              : {}),
+            ...(body.resetCustomization === true
+              ? { resetCustomization: true }
+              : {}),
+          },
           reqCtx,
         );
-        return jsonResponse({ activeTheme });
+        return jsonResponse(result);
       }
 
       // Auth routes

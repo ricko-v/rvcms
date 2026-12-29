@@ -47,7 +47,7 @@ function renderMarks(text: string, marks: TipTapMark[] | undefined, key: string)
         node = (
           <code
             key={`${key}-c-${i}`}
-            className="rounded bg-[#ebe4d8] px-1.5 py-0.5 font-mono text-[0.875em] text-[#0f766e]"
+            className="rounded bg-[var(--pub-surface-alt)] px-1.5 py-0.5 font-mono text-[0.875em] text-[var(--site-accent,#0f766e)]"
           >
             {node}
           </code>
@@ -62,7 +62,7 @@ function renderMarks(text: string, marks: TipTapMark[] | undefined, key: string)
               href={href}
               target={href.startsWith('http') ? '_blank' : undefined}
               rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
-              className="font-medium text-[#0f766e] underline underline-offset-2 hover:text-[#115e59]"
+              className="font-medium text-[var(--site-accent,#0f766e)] underline underline-offset-2 hover:opacity-80"
             >
               {node}
             </a>
@@ -89,7 +89,7 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
       return renderMarks(node.text ?? '', node.marks, key);
     case 'paragraph':
       return (
-        <p key={key} className="my-4 text-base leading-7 text-[#292524]">
+        <p key={key} className="my-4 text-base leading-7 text-[var(--pub-ink)]">
           {children && children.length > 0 ? children : <br />}
         </p>
       );
@@ -124,13 +124,13 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
     }
     case 'bulletList':
       return (
-        <ul key={key} className="my-4 list-disc space-y-1.5 pl-6 text-[#292524]">
+        <ul key={key} className="my-4 list-disc space-y-1.5 pl-6 text-[var(--pub-ink)]">
           {children}
         </ul>
       );
     case 'orderedList':
       return (
-        <ol key={key} className="my-4 list-decimal space-y-1.5 pl-6 text-[#292524]">
+        <ol key={key} className="my-4 list-decimal space-y-1.5 pl-6 text-[var(--pub-ink)]">
           {children}
         </ol>
       );
@@ -144,7 +144,7 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
       return (
         <blockquote
           key={key}
-          className="my-6 border-l-4 border-[#0f766e] bg-[#fdfaf5] py-2 pr-4 pl-5 italic text-[#57534e]"
+          className="my-6 border-l-4 border-[var(--site-accent,#0f766e)] bg-[var(--pub-surface)] py-2 pr-4 pl-5 italic text-[var(--pub-muted)]"
         >
           {children}
         </blockquote>
@@ -155,7 +155,7 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
       return (
         <pre
           key={key}
-          className="my-6 overflow-x-auto rounded-lg border border-[#e2d9cb] bg-[#1c1917] p-4 font-mono text-sm leading-6 text-[#f5f5f4]"
+          className="my-6 overflow-x-auto rounded-lg border border-[var(--pub-border)] bg-[#1c1917] p-4 font-mono text-sm leading-6 text-[#f5f5f4]"
         >
           <code>{codeText}</code>
         </pre>
@@ -166,10 +166,10 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : '';
       if (!src || !isSafeHref(src)) return null;
       return (
-        <figure key={key} className="my-6 overflow-hidden rounded-xl border border-[#e2d9cb] bg-[#fdfaf5]">
+        <figure key={key} className="my-6 overflow-hidden rounded-xl border border-[var(--pub-border)] bg-[var(--pub-surface)]">
           <img src={src} alt={alt} className="max-h-[480px] w-full object-cover" />
           {alt && (
-            <figcaption className="px-4 py-2 text-center text-xs text-[#78716c]">
+            <figcaption className="px-4 py-2 text-center text-xs text-[var(--pub-subtle)]">
               {alt}
             </figcaption>
           )}
@@ -179,7 +179,7 @@ function renderNode(node: TipTapNode, key: string): ReactNode {
     case 'hardBreak':
       return <br key={key} />;
     case 'horizontalRule':
-      return <hr key={key} className="my-8 border-[#dfd7c9]" />;
+      return <hr key={key} className="my-8 border-[var(--pub-border)]" />;
     default:
       return children ?? null;
   }
@@ -189,7 +189,7 @@ export function TipTapRenderer({ doc }: { doc: unknown }) {
   if (!doc) return null;
   if (typeof doc === 'string') {
     return (
-      <p className="whitespace-pre-line text-base leading-7 text-[#292524]">
+      <p className="whitespace-pre-line text-base leading-7 text-[var(--pub-ink)]">
         {doc}
       </p>
     );

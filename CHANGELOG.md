@@ -2,12 +2,16 @@
 
 All notable changes to `rvcms` are documented here.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-29
 
 ### Added
-- **Project Scaffolder (`create-rvcms@0.1.0`)**: Zero-dependency CLI wizard (`pnpm create rvcms my-app` / `npx create-rvcms my-app`) supporting `minimal`, `blog`, and `landing` starter templates, SQLite/PostgreSQL, Local/S3 storage, Console/SMTP email, automatic package-manager detection, and pre-configured `@rvcms/next/admin.css`.
+- **Admin UI Appearance Settings (`@rvcms/core@0.1.1`, `@rvcms/next@0.1.2`)**: Separate, database-persisted Admin UI appearance customization stored in `__rvcms_admin_settings` (`getAdminAppearance()`, `updateAdminAppearance()`, `PATCH /api/cms/theme`, and `GET /api/cms/schema`). Includes a live-preview **Appearance** modal in the Admin top bar to customize base theme preset, primary accent color, corner radius, optional sidebar/header background colors, and Admin brand title/logo independently from public `site_settings`.
+- **Fixed Scrollable Admin Sidebar (`@rvcms/next@0.1.2`)**: Pinned full-height (`100dvh`) sticky sidebar with independent menu scroll (`overscroll-behavior: contain`), thin theme-matched scrollbar, pinned logo header, and sticky top header bar.
+- **Project Scaffolder (`create-rvcms@0.1.0` → `0.1.2`)**: Zero-dependency CLI wizard (`pnpm create rvcms my-app` / `npx create-rvcms my-app`) supporting `minimal`, `blog`, and `landing` starter templates, SQLite/PostgreSQL, Local/S3 storage, Console/SMTP email, automatic package-manager detection, and pre-configured `@rvcms/next/admin.css`.
 
 ### Fixed
+- **Global Site Colors (`create-rvcms@0.1.2`)**: Added `accentColor` & `backgroundColor` color picker fields to `site_settings` in all 3 starter templates (`minimal`, `blog`, `landing`), injected `--accent` and `--bg` globally in `src/app/layout.tsx` (with `safeHex` validation & prerender-safe `try/catch`), and updated template dependency ranges to `@rvcms/core@^0.1.1` and `@rvcms/next@^0.1.2`.
+- **Rich-Text Theme Tokens (`apps/web`)**: Replaced hardcoded hex colors in `TipTapRenderer` with public CSS variables (`--site-accent`, `--pub-*`) so article links, inline code, blockquotes, and borders follow `site_settings.primaryColor` & dark mode.
 - **`create-rvcms@0.1.1`**: Sanitized inherited `npm_config_*` / `npm_lifecycle_*` environment variables (including `npm_config_allow_scripts` leaked by `npm create`/`npx` in npm 11+) before spawning `<pm> install`, preventing `EALLOWSCRIPTS` failures during project scaffolding.
 
 ## [0.1.1] - 2026-12-29

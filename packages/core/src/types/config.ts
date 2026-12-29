@@ -26,6 +26,20 @@ export interface AdminBrandingConfig {
   favicon?: string;
 }
 
+export interface AdminThemeCustomization {
+  primaryColor?: string | null;
+  borderRadius?: number | null;
+  siderBg?: string | null;
+  headerBg?: string | null;
+  brandTitle?: string | null;
+  brandLogo?: string | null;
+}
+
+export interface AdminAppearanceState {
+  activeTheme: string;
+  customization: AdminThemeCustomization;
+}
+
 export interface AdminConfig {
   basePath?: string;
   branding?: AdminBrandingConfig;

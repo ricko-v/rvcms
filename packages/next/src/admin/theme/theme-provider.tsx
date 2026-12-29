@@ -4,6 +4,7 @@ import { StyleProvider } from '@ant-design/cssinjs';
 import type {
   AdminThemeAlgorithm,
   AdminThemeConfig,
+  AdminThemeCustomization,
   AdminThemePreset,
 } from '@rvcms/core';
 import { App, ConfigProvider, theme as antdTheme, type ThemeConfig } from 'antd';
@@ -19,6 +20,12 @@ import {
 
 export const THEME_COOKIE_NAME = 'rvcms_theme';
 
+export interface UpdateAppearanceInput {
+  theme?: string;
+  customization?: AdminThemeCustomization;
+  resetCustomization?: boolean;
+}
+
 export interface RVCMSThemeContextValue {
   themeKey: string;
   preset: AdminThemePreset;
@@ -26,7 +33,11 @@ export interface RVCMSThemeContextValue {
   allowUserSwitch: boolean;
   isDark: boolean;
   savingTheme: boolean;
+  customization: AdminThemeCustomization;
+  effectiveCustomization: AdminThemeCustomization;
+  setPreviewCustomization: (next: AdminThemeCustomization | null) => void;
   setThemeKey: (key: string) => Promise<void>;
+  saveAppearance: (input: UpdateAppearanceInput) => Promise<void>;
 }
 
 const DEFAULT_FALLBACK_THEME: AdminThemeConfig = {
@@ -67,7 +78,11 @@ const RVCMSThemeContext = createContext<RVCMSThemeContextValue>({
   allowUserSwitch: true,
   isDark: false,
   savingTheme: false,
+  customization: {},
+  effectiveCustomization: {},
+  setPreviewCustomization: () => {},
   setThemeKey: async () => {},
+  saveAppearance: async () => {},
 });
 
 function resolveAlgorithms(algorithms: AdminThemeAlgorithm[]) {
@@ -88,14 +103,18 @@ function resolveAlgorithms(algorithms: AdminThemeAlgorithm[]) {
 export interface RVCMSThemeProviderProps {
   themeConfig?: AdminThemeConfig;
   initialTheme?: string;
+  customization?: AdminThemeCustomization;
   onThemeChange?: (nextKey: string) => Promise<void> | void;
+  onAppearanceChange?: (input: UpdateAppearanceInput) => Promise<void> | void;
   children: ReactNode;
 }
 
 export function RVCMSThemeProvider({
   themeConfig,
   initialTheme,
+  customization,
   onThemeChange,
+  onAppearanceChange,
   children,
 }: RVCMSThemeProviderProps) {
   const config = themeConfig ?? DEFAULT_FALLBACK_THEME;
@@ -110,6 +129,17 @@ export function RVCMSThemeProvider({
 
   const [themeKey, setThemeKeyState] = useState<string>(preferredKey);
   const [savingTheme, setSavingTheme] = useState(false);
+  const [previewCustomization, setPreviewCustomization] =
+    useState<AdminThemeCustomization | null>(null);
+
+  const savedCustomization = useMemo<AdminThemeCustomization>(
+    () => customization ?? {},
+    [customization],
+  );
+  const effectiveCustomization = useMemo<AdminThemeCustomization>(
+    () => previewCustomization ?? savedCustomization,
+    [previewCustomization, savedCustomization],
+  );
 
   useEffect(() => {
     setThemeKeyState(preferredKey);
@@ -120,7 +150,17 @@ export function RVCMSThemeProvider({
       if (!presets[nextKey] || nextKey === themeKey) return;
       const previousKey = themeKey;
       setThemeKeyState(nextKey);
-      if (onThemeChange) {
+      if (onAppearanceChange) {
+        setSavingTheme(true);
+        try {
+          await onAppearanceChange({ theme: nextKey });
+        } catch (error) {
+          setThemeKeyState(previousKey);
+          throw error;
+        } finally {
+          setSavingTheme(false);
+        }
+      } else if (onThemeChange) {
         setSavingTheme(true);
         try {
           await onThemeChange(nextKey);
@@ -132,7 +172,31 @@ export function RVCMSThemeProvider({
         }
       }
     },
-    [onThemeChange, presets, themeKey],
+    [onAppearanceChange, onThemeChange, presets, themeKey],
+  );
+
+  const saveAppearance = useCallback(
+    async (input: UpdateAppearanceInput) => {
+      const previousKey = themeKey;
+      if (input.theme && presets[input.theme]) {
+        setThemeKeyState(input.theme);
+      }
+      if (onAppearanceChange) {
+        setSavingTheme(true);
+        try {
+          await onAppearanceChange(input);
+          setPreviewCustomization(null);
+        } catch (error) {
+          setThemeKeyState(previousKey);
+          throw error;
+        } finally {
+          setSavingTheme(false);
+        }
+      } else {
+        setPreviewCustomization(null);
+      }
+    },
+    [onAppearanceChange, presets, themeKey],
   );
 
   const activePreset: AdminThemePreset =
@@ -171,6 +235,32 @@ export function RVCMSThemeProvider({
           }),
     };
 
+    const customTokens: Record<string, string | number | boolean> = {};
+    if (effectiveCustomization.primaryColor) {
+      customTokens.colorPrimary = effectiveCustomization.primaryColor;
+    }
+    if (typeof effectiveCustomization.borderRadius === 'number') {
+      customTokens.borderRadius = effectiveCustomization.borderRadius;
+    }
+
+    const baseComponents = (activePreset.components ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const layoutOverrides: Record<string, unknown> = {
+      headerBg:
+        effectiveCustomization.headerBg || (isDark ? '#12161c' : '#ffffff'),
+      siderBg:
+        effectiveCustomization.siderBg || (isDark ? '#0e1217' : '#ffffff'),
+      ...(baseComponents.Layout ?? {}),
+    };
+    if (effectiveCustomization.headerBg) {
+      layoutOverrides.headerBg = effectiveCustomization.headerBg;
+    }
+    if (effectiveCustomization.siderBg) {
+      layoutOverrides.siderBg = effectiveCustomization.siderBg;
+    }
+
     return {
       cssVar: { key: 'rvcms' },
       hashed: false,
@@ -178,23 +268,23 @@ export function RVCMSThemeProvider({
       token: {
         ...baseTokens,
         ...(activePreset.token ?? {}),
+        ...customTokens,
       },
       components: {
-        Layout: {
-          headerBg: isDark ? '#12161c' : '#ffffff',
-          siderBg: isDark ? '#0e1217' : '#ffffff',
-        },
+        ...baseComponents,
+        Layout: layoutOverrides,
         Menu: {
           itemBorderRadius: 8,
           itemMarginInline: 8,
+          ...(baseComponents.Menu ?? {}),
         },
         Card: {
           paddingLG: 20,
+          ...(baseComponents.Card ?? {}),
         },
-        ...(activePreset.components ?? {}),
       },
     };
-  }, [activePreset, isDark]);
+  }, [activePreset, effectiveCustomization, isDark]);
 
   const ctxValue = useMemo<RVCMSThemeContextValue>(
     () => ({
@@ -204,13 +294,20 @@ export function RVCMSThemeProvider({
       allowUserSwitch: config.allowUserSwitch,
       isDark,
       savingTheme,
+      customization: savedCustomization,
+      effectiveCustomization,
+      setPreviewCustomization,
       setThemeKey,
+      saveAppearance,
     }),
     [
       activePreset,
       config.allowUserSwitch,
+      effectiveCustomization,
       isDark,
       presets,
+      saveAppearance,
+      savedCustomization,
       savingTheme,
       setThemeKey,
       themeKey,

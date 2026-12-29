@@ -52,7 +52,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.1.1');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.1.1');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.1.2');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
@@ -72,6 +73,15 @@ describe('create-rvcms', () => {
 
     expect(existsSync(join(target, 'src/components/landing-blocks.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/[slug]/page.tsx'))).toBe(true);
+
+    const layout = await readFile(join(target, 'src/app/layout.tsx'), 'utf8');
+    expect(layout).toContain("'--accent': accent");
+    expect(layout).toContain("'--bg': bg");
+    expect(layout).toContain("getGlobal('site_settings'");
+
+    const landingCfg = await readFile(join(target, 'src/cms/rvcms.config.ts'), 'utf8');
+    expect(landingCfg).toContain("field.text('accentColor'");
+    expect(landingCfg).toContain("field.text('backgroundColor'");
   });
 
   it('scaffolds blog (postgres + s3 + smtp) and minimal templates', async () => {
@@ -97,6 +107,8 @@ describe('create-rvcms', () => {
     expect(config).toContain('postgresAdapter');
     expect(config).toContain('s3StorageAdapter');
     expect(config).toContain('createSmtpFromEnv');
+    expect(config).toContain("field.text('accentColor'");
+    expect(config).toContain("field.text('backgroundColor'");
 
     const minDir = join(root, 'my-minimal');
     expect(
@@ -109,6 +121,9 @@ describe('create-rvcms', () => {
     ).toBe(0);
     expect(existsSync(join(minDir, 'src/app/page.tsx'))).toBe(true);
     expect(existsSync(join(minDir, 'src/app/[slug]/page.tsx'))).toBe(false);
+    const minCfg = await readFile(join(minDir, 'src/cms/rvcms.config.ts'), 'utf8');
+    expect(minCfg).toContain("field.text('accentColor'");
+    expect(minCfg).toContain("field.text('backgroundColor'");
   });
 
   it('rejects non-empty directories without --force and invalid flag values', async () => {

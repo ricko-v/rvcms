@@ -48,6 +48,8 @@ import type {
   SystemDiagnosticsSummary,
 } from '../types/form.js';
 import type {
+  AdminAppearanceState,
+  AdminThemeCustomization,
   ResolvedAdminConfig,
   ResolvedConfig,
   ResolvedLocalizationConfig,
@@ -650,15 +652,136 @@ export class RVCMS {
   }
 
   async getActiveTheme(): Promise<string> {
-    const stored = await this.db.getGlobal<{ activeTheme?: unknown }>(
-      ADMIN_SETTINGS_GLOBAL_KEY,
-    );
+    const appearance = await this.getAdminAppearance();
+    return appearance.activeTheme;
+  }
+
+  private sanitizeAdminCustomization(
+    raw: unknown,
+    strict = false,
+  ): AdminThemeCustomization {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {};
+    }
+    const obj = raw as Record<string, unknown>;
+    const result: AdminThemeCustomization = {};
+    const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+    const readHex = (key: 'primaryColor' | 'siderBg' | 'headerBg') => {
+      if (!(key in obj)) return;
+      const val = obj[key];
+      if (val === null || val === '') {
+        if (strict) result[key] = null;
+        return;
+      }
+      if (typeof val === 'string' && HEX_RE.test(val.trim())) {
+        result[key] = val.trim();
+        return;
+      }
+      if (strict) {
+        throw new ValidationError([
+          {
+            path: `customization.${key}`,
+            message: `${key} must be a valid hex color (e.g. #0f766e).`,
+          },
+        ]);
+      }
+    };
+
+    readHex('primaryColor');
+    readHex('siderBg');
+    readHex('headerBg');
+
+    if ('borderRadius' in obj) {
+      const val = obj.borderRadius;
+      if (val === null || val === '') {
+        if (strict) result.borderRadius = null;
+      } else if (
+        typeof val === 'number' &&
+        Number.isInteger(val) &&
+        val >= 0 &&
+        val <= 20
+      ) {
+        result.borderRadius = val;
+      } else if (strict) {
+        throw new ValidationError([
+          {
+            path: 'customization.borderRadius',
+            message: 'borderRadius must be an integer between 0 and 20.',
+          },
+        ]);
+      }
+    }
+
+    if ('brandTitle' in obj) {
+      const val = obj.brandTitle;
+      if (val === null || (typeof val === 'string' && !val.trim())) {
+        if (strict) result.brandTitle = null;
+      } else if (typeof val === 'string') {
+        result.brandTitle = val.trim().slice(0, 80);
+      } else if (strict) {
+        throw new ValidationError([
+          {
+            path: 'customization.brandTitle',
+            message: 'brandTitle must be a string.',
+          },
+        ]);
+      }
+    }
+
+    if ('brandLogo' in obj) {
+      const val = obj.brandLogo;
+      if (val === null || (typeof val === 'string' && !val.trim())) {
+        if (strict) result.brandLogo = null;
+      } else if (typeof val === 'string') {
+        const trimmed = val.trim();
+        const isSafe =
+          (trimmed.startsWith('/') &&
+            !trimmed.startsWith('//') &&
+            !trimmed.startsWith('/\\') &&
+            !trimmed.includes('\\')) ||
+          trimmed.startsWith('https://') ||
+          trimmed.startsWith('http://');
+        if (isSafe) {
+          result.brandLogo = trimmed;
+        } else if (strict) {
+          throw new ValidationError([
+            {
+              path: 'customization.brandLogo',
+              message:
+                'brandLogo must be a relative path starting with "/" or an http(s) URL.',
+            },
+          ]);
+        }
+      } else if (strict) {
+        throw new ValidationError([
+          {
+            path: 'customization.brandLogo',
+            message: 'brandLogo must be a string.',
+          },
+        ]);
+      }
+    }
+
+    return result;
+  }
+
+  async getAdminAppearance(): Promise<AdminAppearanceState> {
+    const stored = await this.db.getGlobal<{
+      activeTheme?: unknown;
+      customization?: unknown;
+    }>(ADMIN_SETTINGS_GLOBAL_KEY);
     const candidate =
       typeof stored?.activeTheme === 'string' ? stored.activeTheme : undefined;
-    if (candidate && this.config.admin.theme.presets[candidate]) {
-      return candidate;
-    }
-    return this.config.admin.theme.defaultTheme;
+    const activeTheme =
+      candidate && this.config.admin.theme.presets[candidate]
+        ? candidate
+        : this.config.admin.theme.defaultTheme;
+    const customization = this.sanitizeAdminCustomization(
+      stored?.customization,
+      false,
+    );
+    return { activeTheme, customization };
   }
 
   private getMaxRevisions(collection: CollectionConfig): number | null {
@@ -1094,26 +1217,75 @@ export class RVCMS {
     themeKey: string,
     req?: RequestContext,
   ): Promise<string> {
-    if (!themeKey || !this.config.admin.theme.presets[themeKey]) {
-      throw new ValidationError([
-        {
-          path: 'theme',
-          message: `Theme preset "${themeKey}" does not exist.`,
-        },
-      ]);
+    const state = await this.updateAdminAppearance({ theme: themeKey }, req);
+    return state.activeTheme;
+  }
+
+  async updateAdminAppearance(
+    input: {
+      theme?: string;
+      customization?: AdminThemeCustomization;
+      resetCustomization?: boolean;
+    },
+    req?: RequestContext,
+  ): Promise<AdminAppearanceState> {
+    const existing = await this.getAdminAppearance();
+    let nextTheme = existing.activeTheme;
+
+    if (input.theme !== undefined) {
+      if (!input.theme || !this.config.admin.theme.presets[input.theme]) {
+        throw new ValidationError([
+          {
+            path: 'theme',
+            message: `Theme preset "${input.theme}" does not exist.`,
+          },
+        ]);
+      }
+      nextTheme = input.theme;
     }
+
+    let nextCustomization: AdminThemeCustomization = existing.customization;
+    if (input.resetCustomization === true) {
+      nextCustomization = {};
+    } else if (input.customization !== undefined) {
+      const validated = this.sanitizeAdminCustomization(
+        input.customization,
+        true,
+      );
+      const merged: AdminThemeCustomization = {
+        ...existing.customization,
+        ...validated,
+      };
+      for (const k of Object.keys(merged) as Array<keyof AdminThemeCustomization>) {
+        if (merged[k] === null || merged[k] === undefined) {
+          delete merged[k];
+        }
+      }
+      nextCustomization = merged;
+    }
+
     await this.db.updateGlobal(ADMIN_SETTINGS_GLOBAL_KEY, {
-      activeTheme: themeKey,
+      activeTheme: nextTheme,
+      customization: nextCustomization,
     });
+
     if (req) {
       await this.recordAudit({
         action: 'theme_change',
         resource: 'theme',
         req,
-        details: { theme: themeKey },
+        details: {
+          theme: nextTheme,
+          resetCustomization: Boolean(input.resetCustomization),
+          customization: nextCustomization,
+        },
       });
     }
-    return themeKey;
+
+    return {
+      activeTheme: nextTheme,
+      customization: nextCustomization,
+    };
   }
 
   private getCollection(slug: string): CollectionConfig {
