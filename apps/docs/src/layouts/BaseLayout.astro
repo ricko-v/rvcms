@@ -1,0 +1,371 @@
+---
+import '../styles/docs.css';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const {
+  title,
+  description = 'Official documentation for rvcms — database-agnostic, S3-ready universal headless CMS for Next.js.',
+} = Astro.props;
+
+const pathname = Astro.url.pathname;
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline>
+      try {
+        var s = localStorage.getItem('rvcms-docs-scheme');
+        if (s === 'light' || s === 'dark') {
+          var m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="header-left">
+          <a href="/" class="brand">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span>rvcms</span>
+            <span class="brand-pill">Docs</span>
+          </a>
+
+          <nav class="top-nav" aria-label="Primary">
+            <a
+              href="/docs/getting-started"
+              class={pathname.startsWith('/docs/') ? 'active' : ''}
+            >
+              Guides
+            </a>
+            <a
+              href="/docs/api-and-security"
+              class={pathname.startsWith('/docs/api-and-security') ? 'active' : ''}
+            >
+              API
+            </a>
+            <a
+              href="/changelog"
+              class={pathname.startsWith('/changelog') ? 'active' : ''}
+            >
+              Changelog
+            </a>
+          </nav>
+        </div>
+
+        <div class="header-right">
+          <button
+            type="button"
+            class="search-btn"
+            id="open-search-btn"
+            aria-label="Search documentation"
+          >
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <circle cx="9" cy="9" r="5.5" />
+              <path d="m13.5 13.5 3.5 3.5" />
+            </svg>
+            <span>Search</span>
+            <kbd class="search-kbd">⌘K</kbd>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="theme-toggle-btn"
+            aria-label="Toggle light / dark theme"
+            title="Light / dark theme"
+          >
+            <svg
+              aria-hidden="true"
+              class="icon-sun"
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            >
+              <circle cx="10" cy="10" r="3.5" />
+              <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+            </svg>
+            <svg
+              aria-hidden="true"
+              class="icon-moon"
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M16.5 11.7A6.5 6.5 0 0 1 8.3 3.5a6.5 6.5 0 1 0 8.2 8.2Z" />
+            </svg>
+          </button>
+
+          <a
+            href="http://localhost:3000"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="demo-link"
+          >
+            Open Demo →
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <slot />
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>Built with Astro · Sourced directly from <code>docs/*.md</code></span>
+        <div class="footer-links">
+          <a href="/docs/getting-started">Getting Started</a>
+          <a href="/docs/api-and-security">API Reference</a>
+          <a href="/changelog">Changelog</a>
+          <span>© {year} rvcms</span>
+        </div>
+      </div>
+    </footer>
+
+    <dialog id="search-dialog" class="search-dialog" aria-label="Search documentation">
+      <div class="search-bar">
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="1.9"
+          stroke-linecap="round"
+        >
+          <circle cx="9" cy="9" r="5.5" />
+          <path d="m13.5 13.5 3.5 3.5" />
+        </svg>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="Search guides, fields, API routes..."
+          autocomplete="off"
+        />
+        <button type="button" id="close-search-btn" class="copy-mini-btn">Esc</button>
+      </div>
+      <ul id="search-results" class="search-results"></ul>
+      <div class="search-footer">
+        <span>↑↓ navigate · ↵ open</span>
+        <span id="search-count">0 results</span>
+      </div>
+    </dialog>
+
+    <script is:inline>
+      // Theme Toggle (2-state following system preference)
+      (function () {
+        var STORAGE_KEY = 'rvcms-docs-scheme';
+        var btn = document.getElementById('theme-toggle-btn');
+        var getMeta = function () { return document.querySelector('meta[name="color-scheme"]'); };
+        var getSys = function () { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; };
+        var getStored = function () {
+          try {
+            var v = localStorage.getItem(STORAGE_KEY);
+            return v === 'light' || v === 'dark' ? v : null;
+          } catch (e) { return null; }
+        };
+        if (btn) {
+          btn.addEventListener('click', function () {
+            var sys = getSys();
+            var cur = getStored() || sys;
+            var target = cur === 'dark' ? 'light' : 'dark';
+            var meta = getMeta();
+            if (target === sys) {
+              try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+              if (meta) meta.content = 'light dark';
+            } else {
+              try { localStorage.setItem(STORAGE_KEY, target); } catch (e) {}
+              if (meta) meta.content = target;
+            }
+          });
+        }
+        window.addEventListener('storage', function (e) {
+          if (e.key !== STORAGE_KEY) return;
+          var meta = getMeta();
+          if (meta) meta.content = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'light dark';
+        });
+      })();
+
+      // Rewrite relative *.md links inside rendered documentation prose
+      (function () {
+        document.querySelectorAll('.prose a[href]').forEach(function (a) {
+          var href = a.getAttribute('href') || '';
+          var m = href.match(/^(?:\.\/)?([a-z0-9-]+)\.md(#.*)?$/i);
+          if (m) {
+            var name = m[1].toLowerCase();
+            var hash = m[2] || '';
+            a.setAttribute('href', name === 'changelog' ? '/changelog' + hash : '/docs/' + name + hash);
+          } else if (/^\.\.\/CHANGELOG\.md(#.*)?$/i.test(href)) {
+            var h = href.includes('#') ? href.slice(href.indexOf('#')) : '';
+            a.setAttribute('href', '/changelog' + h);
+          }
+        });
+      })();
+
+      // Copy Code buttons for Shiki blocks
+      (function () {
+        var pres = document.querySelectorAll('.prose pre.astro-code');
+        pres.forEach(function (pre) {
+          if (pre.parentElement && pre.parentElement.classList.contains('code-wrapper')) return;
+          var wrapper = document.createElement('div');
+          wrapper.className = 'code-wrapper';
+          pre.parentNode.insertBefore(wrapper, pre);
+          wrapper.appendChild(pre);
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'code-copy-btn';
+          btn.textContent = 'Copy';
+          btn.addEventListener('click', function () {
+            var text = pre.innerText || pre.textContent || '';
+            navigator.clipboard.writeText(text).then(function () {
+              btn.textContent = 'Copied!';
+              setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+            }).catch(function () {});
+          });
+          wrapper.appendChild(btn);
+        });
+      })();
+
+      // Static Client-Side Search Modal (Cmd+K)
+      (function () {
+        var dialog = document.getElementById('search-dialog');
+        var openBtn = document.getElementById('open-search-btn');
+        var closeBtn = document.getElementById('close-search-btn');
+        var input = document.getElementById('search-input');
+        var resultsEl = document.getElementById('search-results');
+        var countEl = document.getElementById('search-count');
+        if (!dialog || !input || !resultsEl || !countEl) return;
+
+        dialog.setAttribute('closedby', 'any');
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          dialog.addEventListener('click', function (ev) {
+            if (ev.target !== dialog) return;
+            var r = dialog.getBoundingClientRect();
+            var inside = r.top <= ev.clientY && ev.clientY <= r.top + r.height && r.left <= ev.clientX && ev.clientX <= r.left + r.width;
+            if (!inside) dialog.close();
+          });
+        }
+
+        var indexData = null;
+        var currentMatches = [];
+        var activeIdx = 0;
+
+        function loadIndex() {
+          if (indexData) return Promise.resolve(indexData);
+          return fetch('/search-index.json')
+            .then(function (res) { return res.json(); })
+            .then(function (data) { indexData = data; return data; })
+            .catch(function () { indexData = []; return []; });
+        }
+
+        function escapeHtml(s) {
+          return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function render(q) {
+          var ql = q.trim().toLowerCase();
+          var data = indexData || [];
+          currentMatches = !ql
+            ? data.filter(function (i) { return i.kind === 'page'; }).slice(0, 8)
+            : data.filter(function (i) {
+                return (i.title + ' ' + i.description + ' ' + i.body).toLowerCase().includes(ql);
+              }).slice(0, 12);
+          activeIdx = 0;
+          countEl.textContent = currentMatches.length + ' result(s)';
+          if (currentMatches.length === 0) {
+            resultsEl.innerHTML = '<li style="padding:1.5rem;text-align:center;font-size:0.85rem;color:var(--subtle);">No matching docs found.</li>';
+            return;
+          }
+          resultsEl.innerHTML = currentMatches.map(function (item, idx) {
+            return '<li><a href="' + escapeHtml(item.href) + '" class="search-item' + (idx === 0 ? ' active' : '') + '">' +
+              '<div class="search-item-top"><span class="search-item-title">' + escapeHtml(item.title) + '</span>' +
+              '<span class="search-item-group">' + escapeHtml(item.group) + '</span></div>' +
+              (item.description ? '<span class="search-item-desc">' + escapeHtml(item.description) + '</span>' : '') +
+              '</a></li>';
+          }).join('');
+        }
+
+        function updateActive() {
+          var links = resultsEl.querySelectorAll('.search-item');
+          links.forEach(function (el, i) {
+            el.classList.toggle('active', i === activeIdx);
+            if (i === activeIdx) el.scrollIntoView({ block: 'nearest' });
+          });
+        }
+
+        function openModal() {
+          if (!dialog.open) dialog.showModal();
+          setTimeout(function () { input.focus(); }, 15);
+          loadIndex().then(function () { render(input.value); });
+        }
+
+        if (openBtn) openBtn.addEventListener('click', openModal);
+        if (closeBtn) closeBtn.addEventListener('click', function () { dialog.close(); });
+        input.addEventListener('input', function () { render(input.value); });
+        input.addEventListener('keydown', function (e) {
+          if (!currentMatches.length) return;
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            activeIdx = (activeIdx + 1) % currentMatches.length;
+            updateActive();
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            activeIdx = (activeIdx - 1 + currentMatches.length) % currentMatches.length;
+            updateActive();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            var target = currentMatches[activeIdx];
+            if (target) window.location.href = target.href;
+          }
+        });
+
+        window.addEventListener('keydown', function (e) {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            if (dialog.open) dialog.close();
+            else openModal();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

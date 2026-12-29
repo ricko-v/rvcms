@@ -1,0 +1,61 @@
+{
+  "name": "@rvcms/storage-s3",
+  "version": "0.1.0",
+  "description": "S3-compatible object storage adapter for rvcms (AWS S3, Cloudflare R2, MinIO, Backblaze B2) with presigned uploads.",
+  "license": "MIT",
+  "author": "ricko-v",
+  "homepage": "https://github.com/ricko-v/rvcms#readme",
+  "bugs": {
+    "url": "https://github.com/ricko-v/rvcms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricko-v/rvcms.git",
+    "directory": "packages/storage-s3"
+  },
+  "keywords": [
+    "rvcms",
+    "cms",
+    "headless-cms",
+    "typescript",
+    "s3",
+    "r2",
+    "minio",
+    "storage",
+    "presigned-url"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@rvcms/core": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  }
+}

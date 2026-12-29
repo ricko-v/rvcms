@@ -1,0 +1,63 @@
+{
+  "name": "@rvcms/db-postgres",
+  "version": "0.1.0",
+  "description": "PostgreSQL database adapter for rvcms powered by Drizzle ORM and node-postgres.",
+  "license": "MIT",
+  "author": "ricko-v",
+  "homepage": "https://github.com/ricko-v/rvcms#readme",
+  "bugs": {
+    "url": "https://github.com/ricko-v/rvcms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricko-v/rvcms.git",
+    "directory": "packages/db-postgres"
+  },
+  "keywords": [
+    "rvcms",
+    "cms",
+    "headless-cms",
+    "typescript",
+    "postgres",
+    "postgresql",
+    "drizzle"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rvcms/core": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/pg": "^8.23.1"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  }
+}

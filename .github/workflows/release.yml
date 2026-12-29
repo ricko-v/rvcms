@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run pnpm publish --dry-run instead of publishing
+        required: false
+        type: boolean
+        default: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build publishable packages
+        run: pnpm --filter './packages/*' build
+
+      - name: Verify client bundle purity
+        run: |
+          if grep -E "node:(dns|net|crypto|fs|util)|promisify|@rvcms/core|@libsql|drizzle-orm|nodemailer|@aws-sdk" packages/next/dist/admin/index.js; then
+            echo "ERROR: Server-only runtime import leaked into @rvcms/next/admin bundle"
+            exit 1
+          fi
+          if grep -E "node:" packages/client/dist/index.js; then
+            echo "ERROR: Node built-in leaked into @rvcms/client bundle"
+            exit 1
+          fi
+          echo "CLEAN_BUNDLES"
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Security Audit
+        run: pnpm audit --prod
+
+      - name: Publish packages to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            pnpm -r --filter './packages/*' publish --access public --dry-run --no-git-checks
+          else
+            pnpm -r --filter './packages/*' publish --access public --provenance --no-git-checks
+          fi

@@ -1,0 +1,64 @@
+{
+  "name": "@rvcms/cli",
+  "version": "0.1.0",
+  "description": "Command-line interface for rvcms: project scaffolding, schema validation, TypeScript codegen, database sync, and seeding.",
+  "license": "MIT",
+  "author": "ricko-v",
+  "homepage": "https://github.com/ricko-v/rvcms#readme",
+  "bugs": {
+    "url": "https://github.com/ricko-v/rvcms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricko-v/rvcms.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "rvcms",
+    "cms",
+    "headless-cms",
+    "typescript",
+    "cli",
+    "codegen",
+    "scaffold",
+    "migrations"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "rvcms": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rvcms/core": "workspace:*",
+    "jiti": "^2.7.0"
+  },
+  "devDependencies": {
+    "@rvcms/db-sqlite": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  }
+}

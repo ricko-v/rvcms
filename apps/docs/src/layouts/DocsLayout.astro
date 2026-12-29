@@ -1,0 +1,140 @@
+---
+import type { MarkdownHeading } from 'astro';
+import { DOC_GROUPS, type DocMeta } from '../lib/docs-meta';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  group?: string;
+  currentPath: string;
+  headings?: MarkdownHeading[];
+  prev?: DocMeta | null;
+  next?: DocMeta | null;
+}
+
+const {
+  title,
+  description,
+  group = 'Documentation',
+  currentPath,
+  headings = [],
+  prev = null,
+  next = null,
+} = Astro.props;
+
+const tocItems = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<BaseLayout title={`${title} — rvcms Docs`} description={description}>
+  <div class="docs-shell">
+    <div>
+      <button
+        type="button"
+        class="mobile-sidebar-toggle"
+        id="mobile-sidebar-btn"
+        aria-expanded="false"
+        aria-controls="docs-sidebar"
+      >
+        ☰ Documentation Menu
+      </button>
+
+      <aside id="docs-sidebar" class="sidebar" aria-label="Documentation">
+        {DOC_GROUPS.map((grp) => (
+          <div class="sidebar-group">
+            <div class="sidebar-label">{grp.label}</div>
+            <ul class="sidebar-list">
+              {grp.items.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    class={`sidebar-link ${currentPath === item.href ? 'active' : ''}`}
+                  >
+                    {item.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+
+        <div class="sidebar-group">
+          <div class="sidebar-label">Project</div>
+          <ul class="sidebar-list">
+            <li>
+              <a
+                href="/changelog"
+                class={`sidebar-link ${currentPath === '/changelog' ? 'active' : ''}`}
+              >
+                Changelog
+              </a>
+            </li>
+            <li>
+              <a
+                href="http://localhost:3000/admin"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sidebar-link"
+              >
+                Admin Demo ↗
+              </a>
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+
+    <article class="docs-article">
+      <div class="doc-header-meta">
+        <span>{group}</span>
+      </div>
+      <div class="prose">
+        <slot />
+      </div>
+
+      {(prev || next) && (
+        <nav class="pager" aria-label="Pagination">
+          {prev ? (
+            <a href={prev.href} class="pager-card">
+              <span class="pager-label">← Previous</span>
+              <span class="pager-title">{prev.title}</span>
+            </a>
+          ) : (
+            <div />
+          )}
+          {next && (
+            <a href={next.href} class="pager-card next">
+              <span class="pager-label">Next →</span>
+              <span class="pager-title">{next.title}</span>
+            </a>
+          )}
+        </nav>
+      )}
+    </article>
+
+    {tocItems.length > 0 && (
+      <aside class="toc-aside" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ul class="toc-list">
+          {tocItems.map((h) => (
+            <li class={`depth-${h.depth}`}>
+              <a href={`#${h.slug}`}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
+  </div>
+
+  <script is:inline>
+    (function () {
+      var btn = document.getElementById('mobile-sidebar-btn');
+      var nav = document.getElementById('docs-sidebar');
+      if (!btn || !nav) return;
+      btn.addEventListener('click', function () {
+        var open = nav.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    })();
+  </script>
+</BaseLayout>

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm --filter './packages/*' build
+
+      - name: Verify client bundle purity
+        run: |
+          if grep -E "node:(dns|net|crypto|fs|util)|promisify|@rvcms/core|@libsql|drizzle-orm|nodemailer|@aws-sdk" packages/next/dist/admin/index.js; then
+            echo "ERROR: Server-only runtime import leaked into @rvcms/next/admin bundle"
+            exit 1
+          fi
+          echo "CLEAN_ADMIN_BUNDLE"
+          if grep -E "node:" packages/client/dist/index.js; then
+            echo "ERROR: Node built-in leaked into @rvcms/client bundle"
+            exit 1
+          fi
+          echo "CLEAN_CLIENT_SDK"
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Security Audit
+        run: pnpm audit --prod
+
+      - name: Build Next.js demo app
+        run: pnpm --filter @rvcms/web build
+
+      - name: Build Astro docs site
+        run: pnpm --filter @rvcms/docs build

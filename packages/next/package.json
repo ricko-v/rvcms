@@ -1,0 +1,119 @@
+{
+  "name": "@rvcms/next",
+  "version": "0.1.0",
+  "description": "Next.js App Router integration for rvcms: REST route handlers, Local API, redirect proxy, SEO feeds, and multi-theme Admin UI.",
+  "license": "MIT",
+  "author": "ricko-v",
+  "homepage": "https://github.com/ricko-v/rvcms#readme",
+  "bugs": {
+    "url": "https://github.com/ricko-v/rvcms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricko-v/rvcms.git",
+    "directory": "packages/next"
+  },
+  "keywords": [
+    "rvcms",
+    "cms",
+    "headless-cms",
+    "typescript",
+    "nextjs",
+    "app-router",
+    "admin-ui",
+    "antd"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "import": "./dist/api/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "import": "./dist/admin/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rvcms/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@ant-design/cssinjs": "^2.2.0",
+    "@ant-design/icons": "^6.3.4",
+    "@rvcms/db-sqlite": "workspace:*",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "antd": "^6.7.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependencies": {
+    "@ant-design/cssinjs": ">=1.0.0",
+    "@ant-design/icons": ">=5.0.0",
+    "@tiptap/extension-image": ">=3.0.0",
+    "@tiptap/react": ">=3.0.0",
+    "@tiptap/starter-kit": ">=3.0.0",
+    "antd": ">=6.0.0",
+    "next": ">=15.0.0",
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@ant-design/cssinjs": {
+      "optional": true
+    },
+    "@ant-design/icons": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "antd": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  }
+}

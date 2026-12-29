@@ -1,0 +1,60 @@
+{
+  "name": "@rvcms/client",
+  "version": "0.1.0",
+  "description": "Zero-dependency typed fetch SDK for consuming rvcms REST APIs from browsers, Node.js, and edge runtimes.",
+  "license": "MIT",
+  "author": "ricko-v",
+  "homepage": "https://github.com/ricko-v/rvcms#readme",
+  "bugs": {
+    "url": "https://github.com/ricko-v/rvcms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricko-v/rvcms.git",
+    "directory": "packages/client"
+  },
+  "keywords": [
+    "rvcms",
+    "cms",
+    "headless-cms",
+    "typescript",
+    "sdk",
+    "client",
+    "fetch",
+    "rest-api"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "devDependencies": {
+    "@rvcms/core": "workspace:*",
+    "@rvcms/db-sqlite": "workspace:*",
+    "@rvcms/next": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  }
+}

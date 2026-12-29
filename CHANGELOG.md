@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to `rvcms` are documented here.
+
+## [0.1.0] - 2026-12-29
+
+### Security
+- **Webhook SSRF Protection**: Added server-only URL/IP/DNS validation (`validateWebhookUrl`, `assertPublicWebhookDns`, `isPrivateIpAddress`), blocked private/loopback/link-local/metadata hosts by default (opt-in `allowPrivateWebhookUrls`), and set `redirect: 'error'` on dynamic webhook deliveries.
+- **Media Stored XSS Protection**: Blocked active MIME/extension uploads (`text/html`, `javascript`, `xml`, `.html`, `.htm`, `.js`, `.php`, etc.) by default in `MediaService`, added `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox` on all streamed media responses, and forced `Content-Disposition: attachment` for non-inline-safe types (including `image/svg+xml`).
+- **Auth, Rate Limiting & CSRF Hardening**: Removed `sent` account-enumeration field from `POST /api/cms/auth/forgot-password`, added `trustProxy` (default `false`) to prevent `X-Forwarded-For` / `X-Forwarded-Host` spoofing, added per-account + per-IP login limits and `authMutationLimiter` on `reset-password`, `change-password`, and `2fa/enable` & `2fa/disable`, and tightened `verifyCsrfOrigin` (`same-site` + optional `requireOrigin`).
+- **RBAC & Redirect/Link Sanitization**: Restricted `analytics_events.delete` to `admin`, restricted `document_comments` `update`/`delete` to `admin` or comment author, enforced `validateSafeRedirectUrl` / `sanitizeRelativeRedirect` across redirects, proxy middleware, and draft routes, and hardened `isSafeHref` in `TipTapRenderer`.
+- **Dependency Audit**: Added pnpm `overrides` for `domutils >=4.1.0` and `css-what >=8.1.0` so `pnpm audit --prod` reports zero vulnerabilities across the monorepo.
+
+### Added
+- **Universal CMS & Visual Schema Studio**: Dynamic `content_types` system collection with live `CREATE TABLE` / `ALTER TABLE` sync, `/admin/content-types` studio with **6 Starter Blueprints**, recursive `array` & `blocks` support, and **Multi-Layout Collection Views** (`Table | Grid | Kanban` drag-and-drop) with Column Picker & Saved Filter Views.
+- **Modular Page Builder & Built-in Site Chrome**:
+  - 12 standard blocks: `hero`, `stats`, `features`, `split`, `testimonials`, `richtext`, `pricing`, `posts`, `gallery` (native `<dialog>` lightbox), `faq`, `form`, and `cta`.
+  - Visual Block Picker modal with wireframe previews, collapse/expand all, duplicate block, inline `Pick Media` URL input, and built-in AntD `ColorPicker` (`admin: { component: 'color' }`).
+  - Shared sticky / minimal / hidden `<SiteShell>` header & footer with mobile drawer, smooth-scroll section anchors, root-level `/:slug` pages, canonical redirect for `homePageSlug`, and 1-click **Set as Homepage**.
+- **Brand Identity Studio & Public Dark Mode**: Site Logo, custom Favicon, **Font Pairing** (`editorial`, `modern`, `technical`), and FOUC-free Light / Dark Mode toggle (`<meta name="color-scheme">` + CSS `light-dark()`).
+- **SEO Pro, Public Blog & Live Search**:
+  - Dynamic `generateMetadata()`, **`/api/og`** image generator (`next/og`), structured **JSON-LD** (`WebSite`, `FAQPage`, `BlogPosting`), **`sitemap.xml`**, **`robots.txt`**, and **`rss.xml`** feeds (`@rvcms/next` SEO helpers).
+  - Public **`/posts`** blog archive (inline search, category pills, featured spotlight card, pagination) and public **`⌘K` Live Search** modal (`/api/search`).
+  - SERP & Social OG preview card in the document editor.
+- **Built-in Privacy-First Analytics**: Cookieless `analytics_events` system collection, rate-limited `POST /api/cms/analytics/track`, `GET /api/cms/analytics/summary`, automatic `form_submit` conversion tracking, `<AnalyticsTracker />` beacon, and interactive `7d / 14d / 30d` Dashboard charts & breakdowns.
+- **Website & Growth Suite**:
+  - **Form Builder & Submissions** (`/admin/forms`) with drag-and-drop builder, live preview, honeypot spam protection, SMTP alerts, and CSV export.
+  - **URL Redirects** (`/admin/redirects`) with 301/302 proxy (`createRVCMSRedirectProxy`), hit counter, loop guard, live tester, and auto-301 prompt on published slug change.
+  - **Editorial Notes** (`document_comments`) panel inside the document editor.
+  - **System Diagnostics & Full Backup/Restore** (`/admin/system`) with dry-run restore support.
+- **Editorial & Media Enhancements**:
+  - **Split-Screen Live Preview** (`Desktop | Tablet | Mobile`, locale-synced) and 1-click **`Copy from EN`** localization helper.
+  - **Browser Image Crop/Rotate/WebP Optimizer** and **Media Usage Check (`Used In`)** scanner (`GET /api/cms/media/:id/usages`) protecting against broken references on delete.
+  - **Dynamic Menu Pro**: Sync with Schema, nested dropdown submenus, Export/Import JSON, and `Editor | Preview by Role`.
+- **Developer DX (`@rvcms/client` & API Explorer)**: Zero-dependency isomorphic TypeScript SDK (`packages/client`, pure Web `fetch`) and interactive OpenAPI 3.1 Explorer (`/admin/api-docs`).
+- **Admin Security Pro**: **Active Sessions Manager** (`GET/DELETE /auth/sessions`, `POST /auth/sessions/revoke-others`) and optional **TOTP Two-Factor Authentication (RFC 6238)** using `node:crypto` with `TWO_FACTOR_REQUIRED` login challenge.
+- **Core Engine (`@rvcms/core`)**: Code-first config, 13 field types with Zod v4 validation, 12-operator Query AST with JSON dot-paths, lifecycle hooks, auto-slug, batched `populate`, RBAC with row-level `WhereClause` access, `AuthService`, `MediaService`, `EmailService`, `MemoryDatabaseAdapter`, browser-safe TypeScript & OpenAPI 3.1.0 generators, RFC-4180 CSV parser/serializer, and runner-agnostic adapter contract test suites.
+- **Database Adapters**: `@rvcms/db-sqlite` (LibSQL/SQLite/Turso with safe JSON serialization for legacy plain-text rows) and `@rvcms/db-postgres` (PostgreSQL/Neon/PGlite with native `JSONB` & `TIMESTAMPTZ`).
+- **Storage & Email Adapters**: `@rvcms/storage-local`, `@rvcms/storage-s3` (AWS S3, Cloudflare R2, MinIO with SigV4 presigned uploads), and `@rvcms/email-smtp` (Nodemailer).
+- **Next.js Integration & Admin UI (`@rvcms/next`)**:
+  - Local API (`createLocalCMS`, HMR-safe), catch-all REST handlers (`/api/cms/[...slug]`), Draft Preview routes, Next.js cache revalidation hooks.
+  - Ant Design v6 + Tailwind CSS v4 multi-theme Admin UI (persisted in DB) with TipTap v3 rich text editor.
+  - Security: auth sliding-window rate limiting and CSRF Origin/Referer/Fetch-Metadata checks.
+  - Editorial & Productivity: Soft Delete (Trash) & Restore, Revisions / Version History with diff preview & rollback, Document Duplicate, Bulk Publish/Unpublish, Import/Export JSON & CSV, Drag-and-Drop reorder (menus, `blocks`, `array`), Quick-Create Relation modal, Command Palette (`⌘K`), Custom Field Registry.
+  - Global & Dynamic Systems: Multi-Language Localization (`i18n` with fallback), Scheduled Publishing (`scheduledPublishAt`), Dynamic Webhooks Manager (HMAC-SHA256 signed), Audit Log (`/admin/activity`), Dynamic Roles & Permission Matrix (`/admin/roles`), Dynamic Menu Manager (`/admin/menus` for Admin Sidebar & Frontend Navigation).
+  - Upgraded Dashboard (published/draft counts, storage usage, due scheduled queue, recent activity) and redesigned Media Library (collapsible upload panel, dot-grid previews, type filters, bulk delete, Inspector Drawer).
+- **CLI (`@rvcms/cli`)**: `init`, `schema:check`, `generate:types`, `db:sync`, and `seed`.
+- **Packaging, CI & Docs**: Standardized npm metadata (`0.1.0`, `MIT`, `publishConfig`, per-package `README.md` & `LICENSE`), `.github/workflows/ci.yml`, `.github/workflows/release.yml` (npm `--provenance`), multi-stage `Dockerfile` (Next.js standalone), `docker-compose.yml` (Postgres + MinIO + Mailpit + Web), static Astro docs site (`apps/docs`), `README.md`, 6 guides in `docs/`, `LICENSE` (MIT), `CONTRIBUTING.md`, and `SECURITY.md`.
