@@ -18,6 +18,7 @@ COPY packages/email-smtp/package.json ./packages/email-smtp/
 COPY packages/next/package.json ./packages/next/
 COPY packages/client/package.json ./packages/client/
 COPY packages/cli/package.json ./packages/cli/
+COPY packages/create-rvcms/package.json ./packages/create-rvcms/
 COPY apps/web/package.json ./apps/web/
 COPY apps/docs/package.json ./apps/docs/
 RUN pnpm install --frozen-lockfile

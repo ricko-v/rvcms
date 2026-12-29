@@ -2,6 +2,11 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [Unreleased]
+
+### Added
+- **Project Scaffolder (`create-rvcms@0.1.0`)**: Zero-dependency CLI wizard (`pnpm create rvcms my-app` / `npx create-rvcms my-app`) supporting `minimal`, `blog`, and `landing` starter templates, SQLite/PostgreSQL, Local/S3 storage, Console/SMTP email, automatic package-manager detection, and pre-configured `@rvcms/next/admin.css`.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed

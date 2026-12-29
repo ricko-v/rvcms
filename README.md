@@ -37,7 +37,8 @@ rvcms/
 │   ├── email-smtp/      # @rvcms/email-smtp — SMTP email adapter (Nodemailer)
 │   ├── next/            # @rvcms/next — Local API, /api/cms/[...slug] route handlers, redirect proxy, SEO feeds, @rvcms/next/admin UI
 │   ├── client/          # @rvcms/client — zero-dependency isomorphic Headless SDK (pure Web fetch)
-│   └── cli/             # @rvcms/cli — rvcms init, schema:check, generate:types, db:sync, seed
+│   ├── cli/             # @rvcms/cli — rvcms init, schema:check, generate:types, db:sync, seed
+│   └── create-rvcms/    # create-rvcms — zero-dependency project scaffolder (pnpm create rvcms)
 ├── apps/
 │   ├── web/             # @rvcms/web — Next.js 16 demo app (Modular Landing Pages, /posts, /api/og, /api/search, EN/ID i18n, Dark Mode)
 │   └── docs/            # @rvcms/docs — Static Astro documentation site sourced from docs/*.md and CHANGELOG.md
@@ -45,6 +46,14 @@ rvcms/
 ```
 
 ## Quick Start
+
+### Create a New Next.js + rvcms App (`create-rvcms`)
+
+```bash
+pnpm create rvcms my-app
+# or non-interactive:
+pnpm create rvcms my-app --template landing --db sqlite --storage local --yes
+```
 
 ### Install in an Existing Next.js App (npm)
 

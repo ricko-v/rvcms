@@ -153,4 +153,9 @@ export const WORKSPACE_PACKAGES = [
     role: 'Tooling',
     summary: 'CLI for init, schema:check, generate:types, db:sync, and seed.',
   },
+  {
+    name: 'create-rvcms',
+    role: 'Scaffolder',
+    summary: 'Zero-dependency interactive wizard for minimal, blog, and modular landing starters.',
+  },
 ];

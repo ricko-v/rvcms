@@ -28,6 +28,12 @@ Visit:
 
 ## 2. Integrate into an Existing Next.js App Router Project
 
+> **Starting fresh?** Scaffold a complete Next.js + rvcms app in one command with `create-rvcms` (supports `minimal`, `blog`, and `landing` templates, SQLite/PostgreSQL, Local/S3 storage, and Console/SMTP email):
+>
+> ```bash
+> pnpm create rvcms my-app
+> ```
+
 ### Install Packages
 
 ```bash
