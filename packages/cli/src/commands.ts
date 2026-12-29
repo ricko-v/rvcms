@@ -378,7 +378,8 @@ export const dynamic = 'force-dynamic';
 
 export const { GET, POST, PATCH, PUT, DELETE } = createRVCMSRouteHandlers(getCMS);
 `,
-  'src/app/(rvcms)/admin/layout.tsx': `import { AntdRegistry } from '@ant-design/nextjs-registry';
+  'src/app/(rvcms)/admin/layout.tsx': `import '@rvcms/next/admin.css';
+import { AntdRegistry } from '@ant-design/nextjs-registry';
 import type { ReactNode } from 'react';
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

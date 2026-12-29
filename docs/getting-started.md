@@ -168,6 +168,7 @@ And `src/app/api/cms/draft/disable/route.ts` calls `(await draftMode()).disable(
 Create `src/app/(rvcms)/admin/layout.tsx`:
 
 ```tsx
+import '@rvcms/next/admin.css';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import type { ReactNode } from 'react';
 
@@ -198,14 +199,16 @@ export default async function AdminPage() {
 }
 ```
 
-### Configure Tailwind CSS v4 + Ant Design v6 Layering
+### Optional: Tailwind CSS v4 + Ant Design v6 Layering in Host App
 
-In `src/app/globals.css`:
+Importing `@rvcms/next/admin.css` in `src/app/(rvcms)/admin/layout.tsx` already ships pre-compiled Admin UI layout utilities and Ant Design v6 theme token mappings (`--color-canvas`, `--color-surface`, `--color-border`, etc.), so Tailwind CSS v4 is **not required** in your host app just to run `/admin`.
+
+If your host app uses Tailwind CSS v4 and you want to customize Admin styles directly in `src/app/globals.css`:
 
 ```css
 @layer theme, base, antd, components, utilities;
 @import "tailwindcss";
-/* Required when consuming @rvcms/next from a monorepo workspace or node_modules: */
+/* Only needed when consuming @rvcms/next from a monorepo workspace: */
 @source "../../../../packages/next/src/admin";
 
 @theme inline {

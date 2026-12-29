@@ -125,6 +125,11 @@ export function buildConfig() {
     expect(existsSync(join(dir, 'src/cms/rvcms.config.ts'))).toBe(true);
     expect(existsSync(join(dir, 'src/app/api/cms/[...slug]/route.ts'))).toBe(true);
     expect(existsSync(join(dir, 'src/app/(rvcms)/admin/layout.tsx'))).toBe(true);
+    const adminLayout = await readFile(
+      join(dir, 'src/app/(rvcms)/admin/layout.tsx'),
+      'utf8',
+    );
+    expect(adminLayout).toContain("import '@rvcms/next/admin.css';");
     expect(existsSync(join(dir, 'src/app/(rvcms)/admin/[[...segments]]/page.tsx'))).toBe(true);
     expect(existsSync(join(dir, '.env.example'))).toBe(true);
 

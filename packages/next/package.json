@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/next",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Next.js App Router integration for rvcms: REST route handlers, Local API, redirect proxy, SEO feeds, and multi-theme Admin UI.",
   "license": "MIT",
   "author": "ricko-v",
@@ -45,7 +45,8 @@
     "./admin": {
       "types": "./dist/admin/index.d.ts",
       "import": "./dist/admin/index.js"
-    }
+    },
+    "./admin.css": "./dist/admin/styles.css"
   },
   "files": [
     "dist",
@@ -59,6 +60,7 @@
     "@ant-design/cssinjs": "^2.2.0",
     "@ant-design/icons": "^6.3.4",
     "@rvcms/db-sqlite": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
@@ -66,8 +68,10 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "antd": "^6.7.5",
+    "postcss": "^8.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "peerDependencies": {
     "@ant-design/cssinjs": ">=1.0.0",
@@ -110,7 +114,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/build-admin-css.mjs",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -2,6 +2,12 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.1.1] - 2026-12-29
+
+### Fixed
+- **Zero-Config Admin UI Styling (`@rvcms/next`)**: Added pre-compiled `@rvcms/next/admin.css` export (`dist/admin/styles.css`) bundling Tailwind v4 utilities, Ant Design v6 CSS layer order, theme token mappings (`--color-canvas`, `--color-surface`, `--color-border`, etc.), and TipTap prose styles so `/admin` renders cleanly in host apps even without Tailwind CSS configured.
+- **CLI `init` Template (`@rvcms/cli`)**: Updated the generated `src/app/(rvcms)/admin/layout.tsx` template to import `@rvcms/next/admin.css`.
+
 ## [0.1.0] - 2026-12-29
 
 ### Security

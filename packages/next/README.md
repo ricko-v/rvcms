@@ -25,7 +25,18 @@ export const { GET, POST, PATCH, PUT, DELETE } = createRVCMSRouteHandlers(getCMS
 ```
 
 ```tsx
-// src/app/admin/[[...slug]]/page.tsx
+// src/app/(rvcms)/admin/layout.tsx
+import '@rvcms/next/admin.css';
+import { AntdRegistry } from '@ant-design/nextjs-registry';
+import type { ReactNode } from 'react';
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
+  return <AntdRegistry>{children}</AntdRegistry>;
+}
+```
+
+```tsx
+// src/app/(rvcms)/admin/[[...segments]]/page.tsx
 import { RVCMSAdminApp } from '@rvcms/next/admin';
 
 export default function AdminPage() {
