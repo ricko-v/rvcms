@@ -1,4 +1,4 @@
-export { runCreateCli, type CreateCliIo } from './cli.js';
+export { buildCleanInstallEnv, runCreateCli, type CreateCliIo } from './cli.js';
 export { detectPackageManager, scaffoldProject } from './scaffold.js';
 export { generateProjectFiles, sanitizePackageName } from './templates.js';
 export type {

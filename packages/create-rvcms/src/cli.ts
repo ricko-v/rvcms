@@ -91,6 +91,41 @@ async function promptChoice<T extends string>(
   return defaultValue;
 }
 
+const PRESERVED_NPM_CONFIG_KEYS = new Set([
+  'npm_config_registry',
+  'npm_config_proxy',
+  'npm_config_https_proxy',
+  'npm_config_cafile',
+  'npm_config_strict_ssl',
+]);
+
+export function buildCleanInstallEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const cleaned: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    const lower = key.toLowerCase();
+    if (lower.startsWith('npm_config_')) {
+      if (PRESERVED_NPM_CONFIG_KEYS.has(lower)) {
+        cleaned[key] = value;
+      }
+      continue;
+    }
+    if (
+      lower.startsWith('npm_lifecycle_') ||
+      lower.startsWith('npm_package_') ||
+      lower === 'npm_execpath' ||
+      lower === 'npm_node_execpath' ||
+      lower === 'npm_command' ||
+      key === 'INIT_CWD'
+    ) {
+      continue;
+    }
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
 function installDependencies(
   cwd: string,
   pm: PackageManagerChoice,
@@ -98,6 +133,7 @@ function installDependencies(
   return new Promise((resolve) => {
     const child = spawn(pm, ['install'], {
       cwd,
+      env: buildCleanInstallEnv(process.env),
       stdio: 'inherit',
       shell: process.platform === 'win32',
     });

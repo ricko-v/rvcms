@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCreateCli } from '../src/cli.js';
+import { buildCleanInstallEnv, runCreateCli } from '../src/cli.js';
 import { detectPackageManager } from '../src/scaffold.js';
 import { sanitizePackageName } from '../src/templates.js';
 
@@ -150,5 +150,32 @@ describe('create-rvcms', () => {
     });
     expect(badFlagCode).toBe(1);
     expect(errs.join('\n')).toContain('Invalid database');
+  });
+
+  it('strips leaked npm_config_* flags like allow_scripts before spawning install', () => {
+    const cleaned = buildCleanInstallEnv({
+      PATH: '/usr/bin',
+      HOME: '/home/dev',
+      npm_config_registry: 'https://registry.npmjs.org/',
+      npm_config_allow_scripts: 'true',
+      NPM_CONFIG_ALLOW_SCRIPTS: 'all',
+      npm_lifecycle_event: 'npx',
+      npm_package_name: 'create-rvcms',
+      npm_execpath: '/usr/lib/node_modules/npm/bin/npm-cli.js',
+      npm_node_execpath: '/usr/bin/node',
+      npm_command: 'exec',
+      INIT_CWD: '/tmp',
+    });
+    expect(cleaned.PATH).toBe('/usr/bin');
+    expect(cleaned.HOME).toBe('/home/dev');
+    expect(cleaned.npm_config_registry).toBe('https://registry.npmjs.org/');
+    expect(cleaned.npm_config_allow_scripts).toBeUndefined();
+    expect(cleaned.NPM_CONFIG_ALLOW_SCRIPTS).toBeUndefined();
+    expect(cleaned.npm_lifecycle_event).toBeUndefined();
+    expect(cleaned.npm_package_name).toBeUndefined();
+    expect(cleaned.npm_execpath).toBeUndefined();
+    expect(cleaned.npm_node_execpath).toBeUndefined();
+    expect(cleaned.npm_command).toBeUndefined();
+    expect(cleaned.INIT_CWD).toBeUndefined();
   });
 });

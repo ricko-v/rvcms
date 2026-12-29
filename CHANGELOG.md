@@ -7,6 +7,9 @@ All notable changes to `rvcms` are documented here.
 ### Added
 - **Project Scaffolder (`create-rvcms@0.1.0`)**: Zero-dependency CLI wizard (`pnpm create rvcms my-app` / `npx create-rvcms my-app`) supporting `minimal`, `blog`, and `landing` starter templates, SQLite/PostgreSQL, Local/S3 storage, Console/SMTP email, automatic package-manager detection, and pre-configured `@rvcms/next/admin.css`.
 
+### Fixed
+- **`create-rvcms@0.1.1`**: Sanitized inherited `npm_config_*` / `npm_lifecycle_*` environment variables (including `npm_config_allow_scripts` leaked by `npm create`/`npx` in npm 11+) before spawning `<pm> install`, preventing `EALLOWSCRIPTS` failures during project scaffolding.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed
