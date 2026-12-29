@@ -90,10 +90,8 @@ export function AccountSecurityModal({
       void loadSessions();
     } else {
       setSetupData(null);
-      enableForm.resetFields();
-      disableForm.resetFields();
     }
-  }, [open, loadSessions, enableForm, disableForm]);
+  }, [open, loadSessions]);
 
   const handleRevoke = async (id: string) => {
     setRevokingId(id);
@@ -153,9 +151,9 @@ export function AccountSecurityModal({
     setSetupBusy(true);
     try {
       await api.enableTwoFactor({ secret: setupData.secret, code: vals.code });
+      enableForm.resetFields();
       setTwoFactorEnabled(true);
       setSetupData(null);
-      enableForm.resetFields();
       message.success('Two-factor authentication enabled');
     } catch (err) {
       message.error(
@@ -170,8 +168,8 @@ export function AccountSecurityModal({
     setSetupBusy(true);
     try {
       await api.disableTwoFactor({ password: vals.password, code: vals.code });
-      setTwoFactorEnabled(false);
       disableForm.resetFields();
+      setTwoFactorEnabled(false);
       message.success('Two-factor authentication disabled');
     } catch (err) {
       message.error(

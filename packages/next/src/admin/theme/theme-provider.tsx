@@ -45,26 +45,44 @@ const DEFAULT_FALLBACK_THEME: AdminThemeConfig = {
   allowUserSwitch: true,
   presets: {
     light: {
-      label: 'Light',
+      label: 'Studio Light',
       algorithms: ['light'],
       token: {
         colorPrimary: '#0f766e',
+        colorBgLayout: '#f4f6f5',
+        colorBgContainer: '#ffffff',
         borderRadius: 8,
       },
     },
     dark: {
-      label: 'Dark',
+      label: 'Obsidian Dark',
       algorithms: ['dark'],
       token: {
         colorPrimary: '#2dd4bf',
+        colorBgLayout: '#0b0e11',
+        colorBgContainer: '#12161c',
+        colorBgElevated: '#181d25',
         borderRadius: 8,
       },
     },
     compact: {
-      label: 'Compact',
+      label: 'Studio Compact',
       algorithms: ['light', 'compact'],
       token: {
         colorPrimary: '#0f766e',
+        borderRadius: 6,
+      },
+    },
+    editorial: {
+      label: 'Warm Paper',
+      algorithms: ['light'],
+      token: {
+        colorPrimary: '#c2410c',
+        colorBgLayout: '#f6f1e9',
+        colorBgContainer: '#fdfaf5',
+        colorBgElevated: '#fdfaf5',
+        colorBorder: '#e2d9cb',
+        colorBorderSecondary: '#ebe4d8',
         borderRadius: 6,
       },
     },
@@ -247,11 +265,18 @@ export function RVCMSThemeProvider({
       string,
       Record<string, unknown>
     >;
+    const presetContainerBg =
+      typeof activePreset.token?.colorBgContainer === 'string'
+        ? activePreset.token.colorBgContainer
+        : undefined;
     const layoutOverrides: Record<string, unknown> = {
       headerBg:
-        effectiveCustomization.headerBg || (isDark ? '#12161c' : '#ffffff'),
+        effectiveCustomization.headerBg ||
+        presetContainerBg ||
+        (isDark ? '#12161c' : '#ffffff'),
       siderBg:
-        effectiveCustomization.siderBg || (isDark ? '#0e1217' : '#ffffff'),
+        effectiveCustomization.siderBg ||
+        (isDark ? '#0e1217' : presetContainerBg || '#ffffff'),
       ...(baseComponents.Layout ?? {}),
     };
     if (effectiveCustomization.headerBg) {

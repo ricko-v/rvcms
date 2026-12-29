@@ -78,27 +78,34 @@ export function RedirectsView({ api }: RedirectsViewProps) {
     void loadRedirects();
   }, [loadRedirects]);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    if (editing) {
+      form.setFieldsValue({
+        fromPath: String(editing.fromPath ?? ''),
+        toUrl: String(editing.toUrl ?? ''),
+        statusCode: String(editing.statusCode) === '302' ? '302' : '301',
+        active: Boolean(editing.active),
+        note: typeof editing.note === 'string' ? editing.note : '',
+      });
+    } else {
+      form.setFieldsValue({
+        fromPath: '',
+        toUrl: '',
+        statusCode: '301',
+        active: true,
+        note: '',
+      });
+    }
+  }, [modalOpen, editing, form]);
+
   const openCreate = () => {
     setEditing(null);
-    form.setFieldsValue({
-      fromPath: '',
-      toUrl: '',
-      statusCode: '301',
-      active: true,
-      note: '',
-    });
     setModalOpen(true);
   };
 
   const openEdit = (doc: BaseDocument) => {
     setEditing(doc);
-    form.setFieldsValue({
-      fromPath: String(doc.fromPath ?? ''),
-      toUrl: String(doc.toUrl ?? ''),
-      statusCode: String(doc.statusCode) === '302' ? '302' : '301',
-      active: Boolean(doc.active),
-      note: typeof doc.note === 'string' ? doc.note : '',
-    });
     setModalOpen(true);
   };
 

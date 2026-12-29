@@ -2,6 +2,14 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.1.3] - 2026-12-29
+
+### Changed
+- **Built-in Studio Theme Presets (`@rvcms/core@0.1.2`, `@rvcms/next@0.1.3`)**: Promoted **Studio Light**, **Obsidian Dark**, **Studio Compact**, and **Warm Paper** (`editorial`) into `DEFAULT_THEME_PRESETS` and the Admin UI fallback theme, with `siderBg` / `headerBg` automatically matching preset container colors (e.g. `#fdfaf5` in Warm Paper).
+
+### Fixed
+- **Ant Design `useForm` Warning (`@rvcms/next@0.1.3`)**: Eliminated `Warning: Instance created by useForm is not connected to any Form element` by removing premature `resetFields()` / `setFieldsValue()` calls when modals are unmounted in `AccountSecurityModal`, `RedirectsView`, and `WebhooksView`.
+
 ## [0.1.2] - 2026-12-29
 
 ### Added

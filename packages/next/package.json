@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/next",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Next.js App Router integration for rvcms: REST route handlers, Local API, redirect proxy, SEO feeds, and multi-theme Admin UI.",
   "license": "MIT",
   "author": "ricko-v",

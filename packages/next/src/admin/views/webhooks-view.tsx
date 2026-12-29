@@ -91,25 +91,35 @@ export function WebhooksView({ api, schema }: WebhooksViewProps) {
     void loadHooks();
   }, [loadHooks]);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    if (editing) {
+      form.setFieldsValue({
+        name: String(editing.name ?? ''),
+        url: String(editing.url ?? ''),
+        secret: typeof editing.secret === 'string' ? editing.secret : '',
+        active: Boolean(editing.active),
+        events: Array.isArray(editing.events) ? editing.events.map(String) : [],
+        collections: Array.isArray(editing.collections)
+          ? editing.collections.map(String)
+          : [],
+      });
+    } else {
+      form.resetFields();
+      form.setFieldsValue({
+        active: true,
+        events: ['publish', 'create', 'update', 'delete'],
+      });
+    }
+  }, [modalOpen, editing, form]);
+
   const openCreate = () => {
     setEditing(null);
-    form.resetFields();
-    form.setFieldsValue({ active: true, events: ['publish', 'create', 'update', 'delete'] });
     setModalOpen(true);
   };
 
   const openEdit = (doc: BaseDocument) => {
     setEditing(doc);
-    form.setFieldsValue({
-      name: String(doc.name ?? ''),
-      url: String(doc.url ?? ''),
-      secret: typeof doc.secret === 'string' ? doc.secret : '',
-      active: Boolean(doc.active),
-      events: Array.isArray(doc.events) ? doc.events.map(String) : [],
-      collections: Array.isArray(doc.collections)
-        ? doc.collections.map(String)
-        : [],
-    });
     setModalOpen(true);
   };
 

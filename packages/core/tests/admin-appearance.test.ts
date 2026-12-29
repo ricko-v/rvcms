@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createRVCMS, MemoryDatabaseAdapter } from '../src/index.js';
+import {
+  createRVCMS,
+  DEFAULT_THEME_PRESETS,
+  MemoryDatabaseAdapter,
+} from '../src/index.js';
 
 describe('admin appearance settings', () => {
   it('persists independent admin theme customization, preserves it on theme switch, validates inputs, and resets cleanly', async () => {
@@ -9,7 +13,20 @@ describe('admin appearance settings', () => {
     });
     await cms.init();
 
-    // Defaults
+    // Defaults include all 4 curated studio presets out of the box
+    expect(Object.keys(DEFAULT_THEME_PRESETS)).toEqual([
+      'light',
+      'dark',
+      'compact',
+      'editorial',
+    ]);
+    expect(DEFAULT_THEME_PRESETS.light?.label).toBe('Studio Light');
+    expect(DEFAULT_THEME_PRESETS.dark?.label).toBe('Obsidian Dark');
+    expect(DEFAULT_THEME_PRESETS.compact?.label).toBe('Studio Compact');
+    expect(DEFAULT_THEME_PRESETS.editorial?.label).toBe('Warm Paper');
+    expect(await cms.setActiveTheme('editorial')).toBe('editorial');
+    expect(await cms.setActiveTheme('light')).toBe('light');
+
     const initial = await cms.getAdminAppearance();
     expect(initial.activeTheme).toBe('light');
     expect(initial.customization).toEqual({});

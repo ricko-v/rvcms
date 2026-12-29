@@ -16,26 +16,44 @@ const SLUG_REGEX = /^[a-z][a-z0-9_-]*$/;
 
 export const DEFAULT_THEME_PRESETS: Record<string, AdminThemePreset> = {
   light: {
-    label: 'Light',
+    label: 'Studio Light',
     algorithms: ['light'],
     token: {
-      colorPrimary: '#1677ff',
+      colorPrimary: '#0f766e',
+      colorBgLayout: '#f4f6f5',
+      colorBgContainer: '#ffffff',
       borderRadius: 8,
     },
   },
   dark: {
-    label: 'Dark',
+    label: 'Obsidian Dark',
     algorithms: ['dark'],
     token: {
-      colorPrimary: '#3c89e8',
+      colorPrimary: '#2dd4bf',
+      colorBgLayout: '#0b0e11',
+      colorBgContainer: '#12161c',
+      colorBgElevated: '#181d25',
       borderRadius: 8,
     },
   },
   compact: {
-    label: 'Compact',
+    label: 'Studio Compact',
     algorithms: ['light', 'compact'],
     token: {
-      colorPrimary: '#1677ff',
+      colorPrimary: '#0f766e',
+      borderRadius: 6,
+    },
+  },
+  editorial: {
+    label: 'Warm Paper',
+    algorithms: ['light'],
+    token: {
+      colorPrimary: '#c2410c',
+      colorBgLayout: '#f6f1e9',
+      colorBgContainer: '#fdfaf5',
+      colorBgElevated: '#fdfaf5',
+      colorBorder: '#e2d9cb',
+      colorBorderSecondary: '#ebe4d8',
       borderRadius: 6,
     },
   },
