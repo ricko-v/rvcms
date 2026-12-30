@@ -52,8 +52,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.1.1');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.1.2');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.2.0');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.2.0');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
@@ -64,6 +64,11 @@ describe('create-rvcms', () => {
       'utf8',
     );
     expect(adminLayout).toContain("import '@rvcms/next/admin.css';");
+
+    const nextConfig = await readFile(join(target, 'next.config.ts'), 'utf8');
+    expect(nextConfig).toContain('poweredByHeader: false');
+    expect(nextConfig).toContain('X-Frame-Options');
+    expect(nextConfig).toContain('SAMEORIGIN');
 
     const draftEnable = await readFile(
       join(target, 'src/app/api/cms/draft/enable/route.ts'),
@@ -78,10 +83,20 @@ describe('create-rvcms', () => {
     expect(layout).toContain("'--accent': accent");
     expect(layout).toContain("'--bg': bg");
     expect(layout).toContain("getGlobal('site_settings'");
+    expect(layout).toContain('VisualEditingBridge');
+
+    const landingBlocks = await readFile(
+      join(target, 'src/components/landing-blocks.tsx'),
+      'utf8',
+    );
+    expect(landingBlocks).toContain('rvcmsBlockProps');
 
     const landingCfg = await readFile(join(target, 'src/cms/rvcms.config.ts'), 'utf8');
     expect(landingCfg).toContain("field.text('accentColor'");
     expect(landingCfg).toContain("field.text('backgroundColor'");
+    expect(landingCfg).toContain('seoFieldsPlugin()');
+    expect(landingCfg).toContain('readingTimePlugin()');
+    expect(landingCfg).toContain('aiAssistantPlugin()');
   });
 
   it('scaffolds blog (postgres + s3 + smtp) and minimal templates', async () => {
@@ -109,6 +124,9 @@ describe('create-rvcms', () => {
     expect(config).toContain('createSmtpFromEnv');
     expect(config).toContain("field.text('accentColor'");
     expect(config).toContain("field.text('backgroundColor'");
+    expect(config).toContain('seoFieldsPlugin()');
+    expect(config).toContain('readingTimePlugin()');
+    expect(config).toContain('aiAssistantPlugin()');
 
     const minDir = join(root, 'my-minimal');
     expect(

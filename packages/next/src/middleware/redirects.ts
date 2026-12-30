@@ -1,5 +1,6 @@
 export interface RVCMSRedirectProxyOptions {
   apiBasePath?: string;
+  internalOrigin?: string;
   ignorePrefixes?: string[];
   timeoutMs?: number;
   cacheTtlMs?: number;
@@ -41,6 +42,7 @@ export function createRVCMSRedirectProxy(
 
     const { pathname } = url;
     if (
+      pathname.length > 512 ||
       ignorePrefixes.some((prefix) => pathname.startsWith(prefix)) ||
       STATIC_ASSET_PATTERN.test(pathname)
     ) {
@@ -58,7 +60,23 @@ export function createRVCMSRedirectProxy(
       }
     }
 
-    const resolveUrl = `${url.origin}${apiBasePath}/redirects/resolve?path=${encodeURIComponent(pathname)}`;
+    let baseOrigin = '';
+    if (
+      typeof options.internalOrigin === 'string' &&
+      /^https?:\/\//i.test(options.internalOrigin.trim())
+    ) {
+      try {
+        baseOrigin = new URL(options.internalOrigin.trim()).origin;
+      } catch {
+        return null;
+      }
+    } else if (url.protocol === 'http:' || url.protocol === 'https:') {
+      baseOrigin = url.origin;
+    } else {
+      return null;
+    }
+
+    const resolveUrl = `${baseOrigin}${apiBasePath}/redirects/resolve?path=${encodeURIComponent(pathname)}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 

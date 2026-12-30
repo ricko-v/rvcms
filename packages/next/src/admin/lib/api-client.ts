@@ -2,6 +2,15 @@ import type {
   ActiveSessionSummary,
   AdminAppearanceState,
   AdminThemeCustomization,
+  AiContentLength,
+  AiContentMode,
+  AiContentTone,
+  AiGenerateBlocksResult,
+  AiGenerateContentResult,
+  AiGenerateSeoResult,
+  AiStatusResult,
+  AiSummarizeResult,
+  AiTranslateResult,
   AnalyticsSummary,
   AuthUser,
   BaseDocument,
@@ -1020,5 +1029,92 @@ export class RVCMSApiClient {
     return this.request<{ usages: MediaUsageRef[] }>(
       `/media/${encodeURIComponent(id)}/usages`,
     );
+  }
+
+  getAiStatus(): Promise<AiStatusResult> {
+    return this.request<AiStatusResult>('/plugins/ai-assistant/status');
+  }
+
+  aiGenerateSeo(body: {
+    title?: string;
+    excerpt?: string;
+    content?: unknown;
+    locale?: string;
+    siteName?: string;
+  }): Promise<AiGenerateSeoResult> {
+    return this.request<AiGenerateSeoResult>(
+      '/plugins/ai-assistant/generate-seo',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  aiSummarizeExcerpt(body: {
+    title?: string;
+    content?: unknown;
+    locale?: string;
+    maxLength?: number;
+  }): Promise<AiSummarizeResult> {
+    return this.request<AiSummarizeResult>('/plugins/ai-assistant/summarize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  aiGenerateContent(body: {
+    mode?: AiContentMode;
+    prompt?: string;
+    title?: string;
+    existingContent?: unknown;
+    tone?: AiContentTone;
+    length?: AiContentLength;
+    locale?: string;
+  }): Promise<AiGenerateContentResult> {
+    return this.request<AiGenerateContentResult>(
+      '/plugins/ai-assistant/generate-content',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  aiGenerateBlocks(body: {
+    collection: string;
+    field: string;
+    prompt: string;
+    title?: string;
+    tone?: AiContentTone;
+    locale?: string;
+    selectedBlockTypes?: string[];
+    maxBlocks?: number;
+  }): Promise<AiGenerateBlocksResult> {
+    return this.request<AiGenerateBlocksResult>(
+      '/plugins/ai-assistant/generate-blocks',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  aiTranslateFields(body: {
+    fields?: Record<string, string>;
+    richTextFields?: Record<string, unknown>;
+    sourceLocale: string;
+    targetLocale: string;
+    targetLocaleLabel?: string;
+  }): Promise<AiTranslateResult> {
+    return this.request<AiTranslateResult>('/plugins/ai-assistant/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 }

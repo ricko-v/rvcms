@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AimOutlined,
   ArrowLeftOutlined,
   CheckOutlined,
   CommentOutlined,
@@ -12,6 +13,7 @@ import {
   HistoryOutlined,
   MobileOutlined,
   ReloadOutlined,
+  RobotOutlined,
   SaveOutlined,
   SplitCellsOutlined,
   TabletOutlined,
@@ -30,16 +32,26 @@ import {
   Button,
   Card,
   Drawer,
+  Dropdown,
   Empty,
   Input,
+  Modal,
   Popconfirm,
   Segmented,
+  Select,
   Space,
   Spin,
   Tag,
+  Tooltip,
   Typography,
+  type MenuProps,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  appendVisualEditingParam,
+  isVisualEditingMessage,
+  type RVCMSVisualEditingMessage,
+} from '../../visual-editing/protocol.js';
 import {
   FieldRenderer,
   type CustomFieldRegistry,
@@ -55,6 +67,7 @@ export interface DocumentEditorViewProps {
   currentUser?: AuthUser;
   permissions?: CollectionPermissions;
   canManageRedirects?: boolean;
+  aiEnabled?: boolean;
   supportsPresign: boolean;
   customFields?: CustomFieldRegistry;
   localization?: ResolvedLocalizationConfig | null;
@@ -71,6 +84,38 @@ function isoToDatetimeLocal(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function appendTipTapJson(
+  existing: unknown,
+  addition: { type: 'doc'; content: Array<Record<string, unknown>> },
+): { type: 'doc'; content: Array<Record<string, unknown>> } {
+  const baseNodes =
+    existing &&
+    typeof existing === 'object' &&
+    !Array.isArray(existing) &&
+    Array.isArray((existing as { content?: unknown }).content)
+      ? [
+          ...((existing as { content: Array<Record<string, unknown>> })
+            .content ?? []),
+        ]
+      : [];
+  while (baseNodes.length > 0) {
+    const last = baseNodes[baseNodes.length - 1]!;
+    if (
+      last.type === 'paragraph' &&
+      (!Array.isArray(last.content) || last.content.length === 0)
+    ) {
+      baseNodes.pop();
+    } else {
+      break;
+    }
+  }
+  const combined = [...baseNodes, ...(addition.content ?? [])];
+  return {
+    type: 'doc',
+    content: combined.length > 0 ? combined : [{ type: 'paragraph' }],
+  };
+}
+
 export function DocumentEditorView({
   api,
   collection,
@@ -79,6 +124,7 @@ export function DocumentEditorView({
   currentUser,
   permissions,
   canManageRedirects = false,
+  aiEnabled = false,
   supportsPresign,
   customFields,
   localization,
@@ -110,6 +156,39 @@ export function DocumentEditorView({
     'desktop' | 'tablet' | 'mobile'
   >('desktop');
   const [previewNonce, setPreviewNonce] = useState(0);
+  const [activeBlock, setActiveBlock] = useState<{
+    field: string;
+    index: number;
+  } | null>(null);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiWriterOpen, setAiWriterOpen] = useState(false);
+  const [aiWriterMode, setAiWriterMode] = useState<
+    'draft' | 'outline' | 'expand' | 'polish'
+  >('draft');
+  const [aiWriterPrompt, setAiWriterPrompt] = useState('');
+  const [aiWriterTone, setAiWriterTone] = useState<
+    'editorial' | 'professional' | 'casual' | 'technical'
+  >('editorial');
+  const [aiWriterLength, setAiWriterLength] = useState<
+    'short' | 'medium' | 'long'
+  >('medium');
+  const [aiWriterApplyMode, setAiWriterApplyMode] = useState<
+    'replace' | 'append'
+  >('replace');
+  const [aiBlocksOpen, setAiBlocksOpen] = useState(false);
+  const [aiBlocksPrompt, setAiBlocksPrompt] = useState('');
+  const [aiBlocksTone, setAiBlocksTone] = useState<
+    'editorial' | 'professional' | 'casual' | 'technical'
+  >('editorial');
+  const [aiBlocksSelectedTypes, setAiBlocksSelectedTypes] = useState<string[]>(
+    [],
+  );
+  const [aiBlocksApplyMode, setAiBlocksApplyMode] = useState<
+    'replace' | 'append'
+  >('replace');
+  const [visualSyncReady, setVisualSyncReady] = useState(false);
+  const [visualClickToEdit, setVisualClickToEdit] = useState(true);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const primarySlugField = collection.fields.find((f) => f.type === 'slug');
 
   const readFieldValue = (field: FieldDefinition): unknown => {
@@ -372,6 +451,16 @@ export function DocumentEditorView({
           ? await api.createDoc(collection.slug, payload, saveOpts)
           : await api.updateDoc(collection.slug, docId, payload, saveOpts);
 
+        setValues((prev) => {
+          const next = { ...prev };
+          for (const f of collection.fields) {
+            if (f.name in saved) {
+              next[f.name] = saved[f.name];
+            }
+          }
+          return next;
+        });
+
         setDirty(false);
         setPreviewNonce((n) => n + 1);
         if (statusOverride === 'published') {
@@ -603,6 +692,490 @@ export function DocumentEditorView({
     }
   };
 
+  const previewTemplate = collection.admin?.previewPath;
+  const resolvedPreviewPath =
+    !isNew && previewTemplate
+      ? previewTemplate.replace(/:([a-zA-Z0-9_]+)/g, (_, key: string) => {
+          if (key === 'id') return encodeURIComponent(docId ?? '');
+          const fieldVal = values[key];
+          return fieldVal !== undefined && fieldVal !== null
+            ? encodeURIComponent(String(fieldVal))
+            : '';
+        })
+      : null;
+
+  const isValidPreviewPath = Boolean(
+    resolvedPreviewPath && !resolvedPreviewPath.endsWith('/'),
+  );
+  const localizedPreviewPath =
+    resolvedPreviewPath && hasLocalizedFields
+      ? `${resolvedPreviewPath}${resolvedPreviewPath.includes('?') ? '&' : '?'}lang=${encodeURIComponent(activeLocale)}`
+      : resolvedPreviewPath;
+  const isPublished = !collection.drafts || meta.status === 'published';
+  const previewUrl =
+    isValidPreviewPath && localizedPreviewPath
+      ? isPublished
+        ? localizedPreviewPath
+        : `${api.basePath}/draft/enable?redirect=${encodeURIComponent(localizedPreviewPath)}`
+      : null;
+
+  const visualLocalizedPath = localizedPreviewPath
+    ? appendVisualEditingParam(localizedPreviewPath)
+    : null;
+  const iframePreviewUrl =
+    isValidPreviewPath && visualLocalizedPath
+      ? isPublished
+        ? visualLocalizedPath
+        : `${api.basePath}/draft/enable?redirect=${encodeURIComponent(visualLocalizedPath)}`
+      : null;
+
+  const postToPreview = useCallback((msg: RVCMSVisualEditingMessage) => {
+    if (typeof window === 'undefined') return;
+    iframeRef.current?.contentWindow?.postMessage(msg, window.location.origin);
+  }, []);
+
+  const handleFocusBlock = useCallback(
+    (fieldName: string, index: number, scrollPreview = true) => {
+      setActiveBlock({ field: fieldName, index });
+      if (!splitPreview && previewUrl && scrollPreview) {
+        setSplitPreview(true);
+      }
+      postToPreview({
+        type: 'rvcms:highlight-block',
+        field: fieldName,
+        index,
+        scroll: scrollPreview,
+      });
+    },
+    [postToPreview, previewUrl, splitPreview],
+  );
+
+  useEffect(() => {
+    setVisualSyncReady(false);
+  }, [iframePreviewUrl, previewNonce]);
+
+  useEffect(() => {
+    if (!visualSyncReady) return;
+    postToPreview({ type: 'rvcms:set-mode', interactive: visualClickToEdit });
+  }, [postToPreview, visualClickToEdit, visualSyncReady]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (!isVisualEditingMessage(event.data)) return;
+      const msg = event.data;
+
+      if (msg.type === 'rvcms:preview-ready') {
+        setVisualSyncReady(true);
+        postToPreview({
+          type: 'rvcms:set-mode',
+          interactive: visualClickToEdit,
+        });
+        if (activeBlock) {
+          postToPreview({
+            type: 'rvcms:highlight-block',
+            field: activeBlock.field,
+            index: activeBlock.index,
+            scroll: true,
+          });
+        }
+        return;
+      }
+
+      if (msg.type === 'rvcms:select-block') {
+        setActiveBlock({ field: msg.field, index: msg.index });
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [activeBlock, postToPreview, visualClickToEdit]);
+
+  const readLocaleValueFromMap = (
+    field: FieldDefinition,
+    localeCode: string,
+  ): unknown => {
+    const raw = values[field.name];
+    if (!hasLocalizedFields || !field.localized) return raw;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const keys = Object.keys(raw);
+      if (keys.length > 0 && keys.every((k) => localeSet.has(k))) {
+        return (raw as Record<string, unknown>)[localeCode];
+      }
+    }
+    return localeCode === defaultLocale ? raw : undefined;
+  };
+
+  const hasMetaTitleField = collection.fields.some(
+    (f) => f.name === 'metaTitle',
+  );
+  const hasMetaDescField = collection.fields.some(
+    (f) => f.name === 'metaDescription',
+  );
+  const excerptFieldDef = collection.fields.find((f) => f.name === 'excerpt');
+  const titleFieldDef =
+    collection.fields.find((f) => f.name === collection.admin?.useAsTitle) ??
+    collection.fields.find((f) => f.name === 'title');
+  const richTextFieldDef = collection.fields.find((f) => f.type === 'richtext');
+  const blocksFieldDef = collection.fields.find((f) => f.type === 'blocks');
+  const contentFieldDef =
+    richTextFieldDef ??
+    collection.fields.find((f) => f.name === 'content') ??
+    collection.fields.find((f) => f.name === 'sections');
+
+  const openAiBlocksBuilder = () => {
+    const titleRaw = titleFieldDef
+      ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+      : undefined;
+    if (
+      !aiBlocksPrompt.trim() &&
+      typeof titleRaw === 'string' &&
+      titleRaw.trim()
+    ) {
+      setAiBlocksPrompt(titleRaw.trim());
+    }
+    setAiBlocksOpen(true);
+  };
+
+  const handleAiGenerateBlocks = async () => {
+    if (!blocksFieldDef || blocksFieldDef.type !== 'blocks') return;
+    if (!aiBlocksPrompt.trim()) {
+      message.warning('Describe the page you want to build first');
+      return;
+    }
+    const existingBlocks = readLocaleValueFromMap(blocksFieldDef, activeLocale);
+    const titleRaw = titleFieldDef
+      ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+      : undefined;
+    const excerptRaw = excerptFieldDef
+      ? readLocaleValueFromMap(excerptFieldDef, activeLocale)
+      : undefined;
+
+    setAiBusy('blocks');
+    try {
+      const res = await api.aiGenerateBlocks({
+        collection: collection.slug,
+        field: blocksFieldDef.name,
+        prompt: aiBlocksPrompt.trim(),
+        title: typeof titleRaw === 'string' ? titleRaw : undefined,
+        tone: aiBlocksTone,
+        locale: activeLocale,
+        selectedBlockTypes:
+          aiBlocksSelectedTypes.length > 0 ? aiBlocksSelectedTypes : undefined,
+      });
+
+      const nextBlocks =
+        aiBlocksApplyMode === 'append' && Array.isArray(existingBlocks)
+          ? [...existingBlocks, ...res.blocks]
+          : res.blocks;
+      handleFieldChange(blocksFieldDef, nextBlocks);
+
+      if (
+        titleFieldDef &&
+        res.suggestedTitle &&
+        !(typeof titleRaw === 'string' && titleRaw.trim())
+      ) {
+        handleFieldChange(titleFieldDef, res.suggestedTitle);
+      }
+      if (
+        excerptFieldDef &&
+        res.suggestedExcerpt &&
+        !(typeof excerptRaw === 'string' && excerptRaw.trim())
+      ) {
+        handleFieldChange(excerptFieldDef, res.suggestedExcerpt);
+      }
+
+      setAiBlocksOpen(false);
+      message.success(
+        `Generated ${res.blocks.length} section block(s) via ${res.provider} — review & Save to preview live`,
+      );
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Failed to generate page sections',
+      );
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const openAiWriter = () => {
+    const titleRaw = titleFieldDef
+      ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+      : undefined;
+    if (!aiWriterPrompt.trim() && typeof titleRaw === 'string' && titleRaw.trim()) {
+      setAiWriterPrompt(titleRaw.trim());
+    }
+    setAiWriterOpen(true);
+  };
+
+  const handleAiGenerateContent = async () => {
+    if (!richTextFieldDef) return;
+    const existingContent = readLocaleValueFromMap(
+      richTextFieldDef,
+      activeLocale,
+    );
+    const titleRaw = titleFieldDef
+      ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+      : undefined;
+    setAiBusy('content');
+    try {
+      const res = await api.aiGenerateContent({
+        mode: aiWriterMode,
+        prompt: aiWriterPrompt.trim() || undefined,
+        title: typeof titleRaw === 'string' ? titleRaw : undefined,
+        existingContent,
+        tone: aiWriterTone,
+        length: aiWriterLength,
+        locale: activeLocale,
+      });
+
+      const format =
+        richTextFieldDef.type === 'richtext'
+          ? (richTextFieldDef.format ?? 'tiptap-json')
+          : 'tiptap-json';
+
+      if (format === 'tiptap-json') {
+        const nextDoc =
+          aiWriterApplyMode === 'append'
+            ? appendTipTapJson(
+                existingContent,
+                res.content as unknown as {
+                  type: 'doc';
+                  content: Array<Record<string, unknown>>;
+                },
+              )
+            : res.content;
+        handleFieldChange(richTextFieldDef, nextDoc);
+      } else {
+        const existingStr =
+          typeof existingContent === 'string' ? existingContent.trim() : '';
+        const nextStr =
+          aiWriterApplyMode === 'append' && existingStr
+            ? `${existingStr}\n\n${res.markdown}`
+            : res.markdown;
+        handleFieldChange(richTextFieldDef, nextStr);
+      }
+
+      if (
+        titleFieldDef &&
+        res.suggestedTitle &&
+        !(typeof titleRaw === 'string' && titleRaw.trim())
+      ) {
+        handleFieldChange(titleFieldDef, res.suggestedTitle);
+      }
+
+      setAiWriterOpen(false);
+      message.success(
+        `Content generated via ${res.provider} (${res.model}) — review and save when ready`,
+      );
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Failed to generate content',
+      );
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const handleAiGenerateSeo = async () => {
+    setAiBusy('seo');
+    try {
+      const titleRaw = titleFieldDef
+        ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+        : undefined;
+      const excerptRaw = excerptFieldDef
+        ? readLocaleValueFromMap(excerptFieldDef, activeLocale)
+        : undefined;
+      const contentRaw = contentFieldDef
+        ? readLocaleValueFromMap(contentFieldDef, activeLocale)
+        : undefined;
+      const res = await api.aiGenerateSeo({
+        title: typeof titleRaw === 'string' ? titleRaw : undefined,
+        excerpt: typeof excerptRaw === 'string' ? excerptRaw : undefined,
+        content: contentRaw,
+        locale: activeLocale,
+      });
+      setValues((prev) => {
+        const next = { ...prev };
+        if (hasMetaTitleField && res.metaTitle) {
+          next.metaTitle = res.metaTitle;
+        }
+        if (hasMetaDescField && res.metaDescription) {
+          next.metaDescription = res.metaDescription;
+        }
+        return next;
+      });
+      setDirty(true);
+      message.success(`SEO metadata generated via ${res.provider} (${res.model})`);
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Failed to generate SEO metadata',
+      );
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const handleAiSummarize = async () => {
+    if (!excerptFieldDef) return;
+    setAiBusy('summarize');
+    try {
+      const titleRaw = titleFieldDef
+        ? readLocaleValueFromMap(titleFieldDef, activeLocale)
+        : undefined;
+      const contentRaw = contentFieldDef
+        ? readLocaleValueFromMap(contentFieldDef, activeLocale)
+        : undefined;
+      const res = await api.aiSummarizeExcerpt({
+        title: typeof titleRaw === 'string' ? titleRaw : undefined,
+        content: contentRaw,
+        locale: activeLocale,
+      });
+      handleFieldChange(excerptFieldDef, res.excerpt);
+      message.success(`Excerpt summarized via ${res.provider} (${res.model})`);
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Failed to summarize excerpt',
+      );
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const handleAiTranslate = async () => {
+    if (!hasLocalizedFields || !localization || activeLocale === defaultLocale) {
+      return;
+    }
+    const sourceFields: Record<string, string> = {};
+    const sourceRichTextFields: Record<string, unknown> = {};
+    for (const f of collection.fields) {
+      if (!f.localized) continue;
+      if (f.type === 'text' || f.type === 'textarea') {
+        const sourceVal = readLocaleValueFromMap(f, defaultLocale);
+        if (typeof sourceVal === 'string' && sourceVal.trim()) {
+          sourceFields[f.name] = sourceVal.trim();
+        }
+      } else if (
+        f.type === 'richtext' &&
+        (f.format ?? 'tiptap-json') === 'tiptap-json'
+      ) {
+        const sourceVal = readLocaleValueFromMap(f, defaultLocale);
+        if (
+          sourceVal &&
+          typeof sourceVal === 'object' &&
+          Array.isArray((sourceVal as { content?: unknown }).content) &&
+          (sourceVal as { content: unknown[] }).content.length > 0
+        ) {
+          sourceRichTextFields[f.name] = sourceVal;
+        }
+      }
+    }
+    if (
+      Object.keys(sourceFields).length === 0 &&
+      Object.keys(sourceRichTextFields).length === 0
+    ) {
+      message.info(
+        `No ${defaultLocale.toUpperCase()} content fields found to translate`,
+      );
+      return;
+    }
+
+    setAiBusy('translate');
+    try {
+      const targetLocaleDef = localization.locales.find(
+        (l) => l.code === activeLocale,
+      );
+      const res = await api.aiTranslateFields({
+        fields: sourceFields,
+        ...(Object.keys(sourceRichTextFields).length > 0
+          ? { richTextFields: sourceRichTextFields }
+          : {}),
+        sourceLocale: defaultLocale,
+        targetLocale: activeLocale,
+        targetLocaleLabel: targetLocaleDef?.label,
+      });
+      const translatedEntries = Object.entries(res.fields);
+      const translatedRichEntries = Object.entries(res.richTextFields ?? {});
+      if (translatedEntries.length === 0 && translatedRichEntries.length === 0) {
+        message.warning('AI did not return any translated fields');
+        return;
+      }
+      setValues((prev) => {
+        const next = { ...prev };
+        const mergeLocalized = (key: string, val: unknown) => {
+          const cur = prev[key];
+          const baseMap =
+            cur &&
+            typeof cur === 'object' &&
+            !Array.isArray(cur) &&
+            Object.keys(cur).every((k) => localeSet.has(k))
+              ? { ...(cur as Record<string, unknown>) }
+              : cur !== undefined && cur !== null
+                ? { [defaultLocale]: cur }
+                : {};
+          baseMap[activeLocale] = val;
+          next[key] = baseMap;
+        };
+        for (const [key, translatedText] of translatedEntries) {
+          mergeLocalized(key, translatedText);
+        }
+        for (const [key, translatedDoc] of translatedRichEntries) {
+          mergeLocalized(key, translatedDoc);
+        }
+        return next;
+      });
+      setDirty(true);
+      const totalCount =
+        translatedEntries.length + translatedRichEntries.length;
+      message.success(
+        `Translated ${totalCount} field(s) to ${activeLocale.toUpperCase()} via ${res.provider}`,
+      );
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Failed to translate fields',
+      );
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const aiMenuItems: MenuProps['items'] = [];
+  if (blocksFieldDef && blocksFieldDef.type === 'blocks') {
+    aiMenuItems.push({
+      key: 'blocks',
+      label: 'Build Page Sections...',
+      onClick: openAiBlocksBuilder,
+    });
+  }
+  if (richTextFieldDef) {
+    aiMenuItems.push({
+      key: 'writer',
+      label: 'Write / Improve Content...',
+      onClick: openAiWriter,
+    });
+  }
+  if (hasMetaTitleField || hasMetaDescField) {
+    aiMenuItems.push({
+      key: 'seo',
+      label: 'Generate SEO Meta',
+      onClick: () => void handleAiGenerateSeo(),
+    });
+  }
+  if (excerptFieldDef && contentFieldDef) {
+    aiMenuItems.push({
+      key: 'summarize',
+      label: 'Summarize Excerpt',
+      onClick: () => void handleAiSummarize(),
+    });
+  }
+  if (hasLocalizedFields && activeLocale !== defaultLocale) {
+    aiMenuItems.push({
+      key: 'translate',
+      label: `Translate from ${defaultLocale.toUpperCase()} → ${activeLocale.toUpperCase()}`,
+      onClick: () => void handleAiTranslate(),
+    });
+  }
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -632,33 +1205,6 @@ export function DocumentEditorView({
   const heading = isNew
     ? `New ${collection.label ?? collection.slug}`
     : String(resolvedTitleVal ?? docId);
-
-  const previewTemplate = collection.admin?.previewPath;
-  const resolvedPreviewPath =
-    !isNew && previewTemplate
-      ? previewTemplate.replace(/:([a-zA-Z0-9_]+)/g, (_, key: string) => {
-          if (key === 'id') return encodeURIComponent(docId ?? '');
-          const fieldVal = values[key];
-          return fieldVal !== undefined && fieldVal !== null
-            ? encodeURIComponent(String(fieldVal))
-            : '';
-        })
-      : null;
-
-  const isValidPreviewPath = Boolean(
-    resolvedPreviewPath && !resolvedPreviewPath.endsWith('/'),
-  );
-  const localizedPreviewPath =
-    resolvedPreviewPath && hasLocalizedFields
-      ? `${resolvedPreviewPath}${resolvedPreviewPath.includes('?') ? '&' : '?'}lang=${encodeURIComponent(activeLocale)}`
-      : resolvedPreviewPath;
-  const isPublished = !collection.drafts || meta.status === 'published';
-  const previewUrl =
-    isValidPreviewPath && localizedPreviewPath
-      ? isPublished
-        ? localizedPreviewPath
-        : `${api.basePath}/draft/enable?redirect=${encodeURIComponent(localizedPreviewPath)}`
-      : null;
 
   return (
     <div className="space-y-5">
@@ -711,6 +1257,17 @@ export function DocumentEditorView({
                 </Button>
               )}
             </Space>
+          )}
+          {aiEnabled && canEdit && aiMenuItems.length > 0 && (
+            <Dropdown
+              menu={{ items: aiMenuItems }}
+              trigger={['click']}
+              disabled={Boolean(aiBusy)}
+            >
+              <Button icon={<RobotOutlined />} loading={Boolean(aiBusy)}>
+                AI Assist
+              </Button>
+            </Dropdown>
           )}
           {!isNew && collection.versions && (
             <Button
@@ -832,6 +1389,8 @@ export function DocumentEditorView({
                     collections={collections}
                     localization={localization}
                     localeBadge={hasLocalizedFields && f.localized ? activeLocale : undefined}
+                    activeBlock={activeBlock}
+                    onFocusBlock={previewUrl ? handleFocusBlock : undefined}
                     onChange={(val) => handleFieldChange(f, val)}
                   />
                 ))
@@ -855,10 +1414,25 @@ export function DocumentEditorView({
                 <Space size={6}>
                   <SplitCellsOutlined className="text-primary" />
                   <span>Live Preview</span>
+                  {visualSyncReady && (
+                    <Tag color="success" className="m-0 text-[10px]">
+                      Visual Sync
+                    </Tag>
+                  )}
                 </Space>
               }
               extra={
                 <Space size={6} wrap>
+                  <Tooltip title="Toggle Click-to-Edit vs Browse mode in preview">
+                    <Button
+                      size="small"
+                      type={visualClickToEdit ? 'primary' : 'default'}
+                      icon={<AimOutlined />}
+                      onClick={() => setVisualClickToEdit((v) => !v)}
+                    >
+                      {visualClickToEdit ? 'Click to Edit' : 'Browse'}
+                    </Button>
+                  </Tooltip>
                   <Segmented
                     size="small"
                     value={previewViewport}
@@ -902,8 +1476,9 @@ export function DocumentEditorView({
             >
               <div className="flex justify-center overflow-auto rounded-lg bg-canvas p-2">
                 <iframe
-                  key={`${previewUrl}:${previewNonce}`}
-                  src={previewUrl}
+                  ref={iframeRef}
+                  key={`${iframePreviewUrl ?? previewUrl}:${previewNonce}`}
+                  src={iframePreviewUrl ?? previewUrl}
                   title="Live page preview"
                   className={`h-[75vh] rounded-md border border-border bg-white shadow-sm transition-all ${
                     previewViewport === 'mobile'
@@ -979,6 +1554,8 @@ export function DocumentEditorView({
                     collections={collections}
                     localization={localization}
                     localeBadge={hasLocalizedFields && f.localized ? activeLocale : undefined}
+                    activeBlock={activeBlock}
+                    onFocusBlock={previewUrl ? handleFocusBlock : undefined}
                     onChange={(val) => handleFieldChange(f, val)}
                   />
                 ))}
@@ -1377,6 +1954,194 @@ export function DocumentEditorView({
           </div>
         )}
       </Drawer>
+
+      <Modal
+        title="AI Rich Text Writer"
+        open={aiWriterOpen}
+        onCancel={() => {
+          if (aiBusy !== 'content') setAiWriterOpen(false);
+        }}
+        onOk={() => void handleAiGenerateContent()}
+        okText={
+          aiWriterMode === 'draft'
+            ? 'Generate Draft'
+            : aiWriterMode === 'outline'
+              ? 'Generate Outline'
+              : aiWriterMode === 'expand'
+                ? 'Expand Content'
+                : 'Polish Content'
+        }
+        confirmLoading={aiBusy === 'content'}
+        width={580}
+        destroyOnHidden
+      >
+        <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium opacity-75">Mode</label>
+            <Segmented
+              block
+              value={aiWriterMode}
+              onChange={(val) =>
+                setAiWriterMode(
+                  val as 'draft' | 'outline' | 'expand' | 'polish',
+                )
+              }
+              options={[
+                { label: 'Draft', value: 'draft' },
+                { label: 'Outline', value: 'outline' },
+                { label: 'Expand', value: 'expand' },
+                { label: 'Polish', value: 'polish' },
+              ]}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium opacity-75">
+              Topic / Instructions
+            </label>
+            <Input.TextArea
+              rows={3}
+              value={aiWriterPrompt}
+              onChange={(e) => setAiWriterPrompt(e.target.value)}
+              placeholder="e.g. Write a practical guide on database-agnostic headless CMS architecture for Next.js teams..."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                Tone
+              </label>
+              <Select
+                className="w-full"
+                value={aiWriterTone}
+                onChange={(val) => setAiWriterTone(val)}
+                options={[
+                  { label: 'Editorial', value: 'editorial' },
+                  { label: 'Professional', value: 'professional' },
+                  { label: 'Casual', value: 'casual' },
+                  { label: 'Technical', value: 'technical' },
+                ]}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                Length
+              </label>
+              <Select
+                className="w-full"
+                value={aiWriterLength}
+                onChange={(val) => setAiWriterLength(val)}
+                options={[
+                  { label: 'Short (~200–350 words)', value: 'short' },
+                  { label: 'Medium (~400–600 words)', value: 'medium' },
+                  { label: 'Long (~700–1000 words)', value: 'long' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium opacity-75">
+              Apply to Editor
+            </label>
+            <Segmented
+              value={aiWriterApplyMode}
+              onChange={(val) =>
+                setAiWriterApplyMode(val as 'replace' | 'append')
+              }
+              options={[
+                { label: 'Replace Existing Content', value: 'replace' },
+                { label: 'Append to End', value: 'append' },
+              ]}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {blocksFieldDef && blocksFieldDef.type === 'blocks' && (
+        <Modal
+          title="AI Page Section Builder"
+          open={aiBlocksOpen}
+          onCancel={() => {
+            if (aiBusy !== 'blocks') setAiBlocksOpen(false);
+          }}
+          onOk={() => void handleAiGenerateBlocks()}
+          okText="Generate Sections"
+          confirmLoading={aiBusy === 'blocks'}
+          width={600}
+          destroyOnHidden
+        >
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                Page Brief / Prompt
+              </label>
+              <Input.TextArea
+                rows={3}
+                value={aiBlocksPrompt}
+                onChange={(e) => setAiBlocksPrompt(e.target.value)}
+                placeholder="e.g. Landing page for a web design agency with hero, key stats, 3 core services, pricing plans, FAQ, and a contact CTA..."
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                Sections to Include (optional)
+              </label>
+              <Select
+                mode="multiple"
+                allowClear
+                className="w-full"
+                value={aiBlocksSelectedTypes}
+                onChange={(vals) => setAiBlocksSelectedTypes(vals)}
+                placeholder="Auto-select best sections based on brief"
+                options={blocksFieldDef.blocks.map((b) => ({
+                  label: b.label ?? b.type,
+                  value: b.type,
+                }))}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium opacity-75">
+                  Tone
+                </label>
+                <Select
+                  className="w-full"
+                  value={aiBlocksTone}
+                  onChange={(val) => setAiBlocksTone(val)}
+                  options={[
+                    { label: 'Editorial', value: 'editorial' },
+                    { label: 'Professional', value: 'professional' },
+                    { label: 'Casual', value: 'casual' },
+                    { label: 'Technical', value: 'technical' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium opacity-75">
+                  Apply to Editor
+                </label>
+                <Segmented
+                  block
+                  value={aiBlocksApplyMode}
+                  onChange={(val) =>
+                    setAiBlocksApplyMode(val as 'replace' | 'append')
+                  }
+                  options={[
+                    { label: 'Replace', value: 'replace' },
+                    { label: 'Append', value: 'append' },
+                  ]}
+                />
+              </div>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

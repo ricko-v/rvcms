@@ -21,6 +21,7 @@ import {
   mergeWhereClauses,
   normalizeFindQuery,
 } from '../query/normalize.js';
+import { normalizePluginRoutePath } from '../plugins/define-plugin.js';
 import { resolveConfig } from '../schema/config.js';
 import { SYSTEM_COLLECTION_SLUGS } from '../schema/system-collections.js';
 import type { DatabaseAdapter, StorageAdapter } from '../types/adapters.js';
@@ -61,6 +62,7 @@ import type {
   RelationField,
 } from '../types/fields.js';
 import type { CollectionHookFn, GlobalHookFn } from '../types/hooks.js';
+import type { RVCMSPluginSummary } from '../types/plugin.js';
 import type { FindQuery, PaginatedResult, WhereClause } from '../types/query.js';
 import type {
   BaseDocument,
@@ -306,6 +308,7 @@ export interface SchemaSummary {
     name: string;
     provider: string;
   } | null;
+  plugins: RVCMSPluginSummary[];
 }
 
 const DEFAULT_REQ_CONTEXT: RequestContext = {
@@ -587,6 +590,21 @@ export class RVCMS {
     }
   }
 
+  getPluginSummaries(): RVCMSPluginSummary[] {
+    return this.config.plugins.map((plugin) => ({
+      name: plugin.name,
+      version: plugin.version,
+      description: plugin.description,
+      routes: (plugin.routes ?? []).map((route) => ({
+        method: route.method,
+        path: normalizePluginRoutePath(route.path),
+        summary: route.summary,
+        requireAuth: route.requireAuth,
+        requireAdmin: route.requireAdmin,
+      })),
+    }));
+  }
+
   getSchemaSummary(): SchemaSummary {
     return {
       collections: this.config.collections.map((c) => ({
@@ -629,6 +647,7 @@ export class RVCMS {
             provider: this.config.email.provider,
           }
         : null,
+      plugins: this.getPluginSummaries(),
     };
   }
 
@@ -644,9 +663,20 @@ export class RVCMS {
     await this.db.connect();
     await this.db.syncSchema(this.config);
     await this.loadDynamicContentTypes();
+    for (const plugin of this.config.plugins) {
+      if (plugin.onInit) {
+        await plugin.onInit(this);
+      }
+    }
   }
 
   async close(): Promise<void> {
+    for (let i = this.config.plugins.length - 1; i >= 0; i--) {
+      const plugin = this.config.plugins[i]!;
+      if (plugin.onClose) {
+        await plugin.onClose(this);
+      }
+    }
     await this.config.email?.close?.();
     await this.db.disconnect();
   }
@@ -2714,7 +2744,12 @@ export class RVCMS {
   }
 
   private registerDynamicCollection(doc: BaseDocument): void {
-    const colConfig = this.buildDynamicCollectionConfig(doc);
+    let colConfig = this.buildDynamicCollectionConfig(doc);
+    for (const plugin of this.config.plugins) {
+      if (plugin.extendCollection) {
+        colConfig = plugin.extendCollection(colConfig, this.config);
+      }
+    }
     const existingIdx = this.config.collections.findIndex(
       (c) => c.slug === colConfig.slug,
     );
@@ -3106,6 +3141,7 @@ export class RVCMS {
         system: systemCounts,
       },
       totalMediaBytes,
+      plugins: this.getPluginSummaries(),
       nodeVersion:
         typeof process !== 'undefined' && process.version
           ? process.version

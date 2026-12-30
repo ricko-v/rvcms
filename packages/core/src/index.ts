@@ -282,3 +282,58 @@ export {
   type PasswordResetEmailInput,
   type UserInviteEmailInput,
 } from './email/email-service.js';
+
+export type {
+  RVCMSPlugin,
+  RVCMSPluginHttpMethod,
+  RVCMSPluginRoute,
+  RVCMSPluginRouteContext,
+  RVCMSPluginRouteSummary,
+  RVCMSPluginSummary,
+} from './types/plugin.js';
+
+export {
+  definePlugin,
+  matchPluginRoute,
+  normalizePluginRoutePath,
+} from './plugins/define-plugin.js';
+
+export {
+  seoFieldsPlugin,
+  type SeoFieldsPluginOptions,
+} from './plugins/seo-fields-plugin.js';
+
+export {
+  estimateReadingTimeMinutes,
+  extractPlainTextForReadingTime,
+  readingTimePlugin,
+  type ReadingTimePluginOptions,
+} from './plugins/reading-time-plugin.js';
+
+export {
+  aiAssistantPlugin,
+  extractDocumentTextForAi,
+  parseAiJsonObject,
+  sanitizeGeneratedBlocks,
+  type AiAssistantPluginOptions,
+  type AiCompletionRequest,
+  type AiContentLength,
+  type AiContentMode,
+  type AiContentTone,
+  type AiGenerateBlocksResult,
+  type AiGenerateContentResult,
+  type AiGenerateSeoResult,
+  type AiProviderKind,
+  type AiStatusResult,
+  type AiSummarizeResult,
+  type AiTranslateResult,
+} from './plugins/ai-assistant-plugin.js';
+
+export {
+  appendTipTapDocs,
+  markdownToTipTapDoc,
+  tipTapDocToMarkdown,
+  type TipTapDoc,
+  type TipTapMark,
+  type TipTapNode,
+} from './plugins/tiptap-markdown.js';

@@ -170,6 +170,9 @@ function AdminAppInner({
   if (parts[0] === 'collections' && parts[1]) {
     const collection = schema.collections.find((c) => c.slug === parts[1]);
     const colPerms = permissions?.collections[parts[1]];
+    const aiEnabled = Boolean(
+      schema.plugins?.some((p) => p.name === 'ai-assistant'),
+    );
     if (!collection) {
       content = (
         <Result
@@ -189,6 +192,7 @@ function AdminAppInner({
           canManageRedirects={
             permissions?.system?.redirects ?? user.role === 'admin'
           }
+          aiEnabled={aiEnabled}
           supportsPresign={supportsPresign}
           customFields={customFields}
           localization={schema.localization}
@@ -208,6 +212,7 @@ function AdminAppInner({
           canManageRedirects={
             permissions?.system?.redirects ?? user.role === 'admin'
           }
+          aiEnabled={aiEnabled}
           supportsPresign={supportsPresign}
           customFields={customFields}
           localization={schema.localization}

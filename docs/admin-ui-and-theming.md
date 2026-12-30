@@ -106,12 +106,36 @@ admin: {
 - **Dashboard (`/admin`)** — Collection KPIs (with Published/Draft breakdown), media count & total stored bytes, **Privacy-First Site Analytics** widget (`7d / 14d / 30d` trend bars, conversion rate, Top Pages, Top Referrers, Locales & Devices), **Drafts & Scheduled Queue** with one-click **Publish Due**, **Recent Activity** panel (permission-gated), active adapters, and current theme preset.
 - **Schema Studio (`/admin/content-types`)** — Visual dynamic collection builder with **6 Starter Blueprints** (`Products`, `Portfolio Projects`, `Modular Landing Pages`, `FAQs`, `Events`, `Team Directory`), 13 field types (including recursive `array` & `blocks`), and live database schema sync.
 - **Collection List (`/admin/collections/:slug`)** — **Multi-Layout Views** (`Table | Grid | Kanban` drag-and-drop), **Column Picker & Saved Filter Views**, search, sorting, pagination, status filter (`All` / `Published` / `Draft`), **`Scheduled`** badge, **Homepage** badge & 1-click **Set as Homepage**, **Bulk Publish / Set Draft**, bulk delete/restore, **Active / Trash** switcher (when `softDelete: true`), **Duplicate**, **Export JSON/CSV**, and **Import JSON/CSV** modal (`create` / `upsert`).
-- **Document Editor (`/admin/collections/:slug/:id`)** — 2-column layout with sticky toolbar, **Split-Screen Live Preview** (`Desktop | Tablet | Mobile`, synced with active locale), TipTap v3 rich text editor (links, headings, code blocks, lists, inline Media Picker images), **Visual Block Picker** (wireframe cards, collapse/expand all, duplicate block, inline `Pick Media` for image URL fields), **Quick-Create Relation** (`+` modal), **Drag-and-Drop Reorder** (`array` & `blocks`), **Locale Switcher** with 1-click **`Copy from EN`**, **Publishing** scheduler (`datetime-local`), **SERP & Social OG Preview Card**, **Auto-Redirect 301** prompt on published slug change, **Editorial Notes** (`document_comments`), **Version History** drawer with field diff preview & rollback, **Duplicate**, **View / Preview Draft**, `⌘S`/`Ctrl+S` save shortcut, and unsaved-changes navigation guard.
+- **Document Editor (`/admin/collections/:slug/:id`)** — 2-column layout with sticky toolbar, **Split-Screen Live Preview** (`Desktop | Tablet | Mobile`, synced with active locale) with **Interactive Visual Editing (2-Way Block Sync)**, TipTap v3 rich text editor (links, headings, code blocks, lists, inline Media Picker images), **Visual Block Picker** (wireframe cards, collapse/expand all, duplicate block, **Locate in Preview**, inline `Pick Media` for image URL fields), **Quick-Create Relation** (`+` modal), **Drag-and-Drop Reorder** (`array` & `blocks`), **Locale Switcher** with 1-click **`Copy from EN`**, **Publishing** scheduler (`datetime-local`), **SERP & Social OG Preview Card**, **Auto-Redirect 301** prompt on published slug change, **Editorial Notes** (`document_comments`), **Version History** drawer with field diff preview & rollback, **Duplicate**, **View / Preview Draft**, `⌘S`/`Ctrl+S` save shortcut, and unsaved-changes navigation guard.
 - **Globals (`/admin/globals/:slug`)** — Singleton settings editor with built-in AntD `ColorPicker` (`admin: { component: 'color' }`), localization switcher, and permission-aware read-only state.
 - **Media Library (`/admin/media`)** — Collapsible upload panel with optional folder input, **Browser Image Crop/Rotate/WebP Optimizer**, page-level drag-and-drop, unified search/type/sort toolbar, dot-grid asset previews (`Grid` / `List`), bulk selection & delete, and **Inspector Drawer** (video/image preview, Copy URL, Copy Markdown, specs grid, **`Used In` Usage Check**, Alt/Caption editor).
 - **Forms (`/admin/forms`)** — Drag-and-drop dynamic form builder, live preview, submissions drawer with status updates & CSV export, honeypot spam filter, and optional SMTP notifications.
 - **Redirects (`/admin/redirects`)** — 301/302 URL redirect rules with hit counts, loop guard, and live redirect tester.
 - **Users (`/admin/users`)** — RBAC user management with custom role assignment and optional email invite.
+
+### Interactive Visual Editing (2-Way Block Sync)
+
+`@rvcms/next/visual-editing` provides a lightweight, zero-dependency, same-origin bridge between the Document Editor and your public preview iframe:
+
+```tsx
+// In your public site shell (activates only inside the Admin Live Preview iframe with ?rvcms_visual=1)
+import { VisualEditingBridge } from '@rvcms/next/visual-editing';
+
+<VisualEditingBridge accentColor="#0f766e" />
+```
+
+```tsx
+// In your block renderer (works in both Server and Client Components)
+import { rvcmsBlockProps } from '@rvcms/next';
+
+{blocks.map((block, index) => (
+  <div key={index} {...rvcmsBlockProps('sections', index, block.blockType)}>
+    {/* render section */}
+  </div>
+))}
+```
+
+When opened via **Split-Screen Live Preview**, clicking a block in the editor scrolls & highlights that section in the preview (and opens Split Preview if closed), while clicking a section in **Click to Edit** mode expands, scrolls to, and focuses the matching block in the editor. Switch to **Browse** mode to click links and interactive controls normally inside the preview iframe.
 - **Roles & Permissions (`/admin/roles`)** — Dynamic role builder with checkbox permission matrices for Collections (`read/create/update/delete`), Globals (`read/update`), and System Features.
 - **Menus (`/admin/menus`)** — Visual dynamic menu builder with drag-and-drop reordering, nested dropdown submenus, **Sync with Schema**, Export/Import JSON, `Editor | Preview by Role`, and **Seed Default Menus**.
 - **Activity Log (`/admin/activity`)** — Audit trail with action filter, search, details JSON, and clickable document links.

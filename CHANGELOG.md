@@ -2,6 +2,27 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.2.0] - 2026-12-30
+
+### Security
+- **AI Plugin RBAC & Secret Redaction (`@rvcms/core@0.2.0`)**: Added `allowedRoles` enforcement (default `['admin', 'editor', 'author']`, returning `403` for read-only `viewer` users) across all 5 mutating AI routes, bounded `prompt` length to `maxInputChars` on `/generate-blocks`, validated `baseUrl` scheme (`http://`/`https://`), pruned expired rate-limit buckets, and redacted API keys/Bearer tokens (`AIza...`, `sk-...`, `Bearer ...`) in upstream error messages.
+- **Plugin Route & Markdown Link Hardening (`@rvcms/core@0.2.0`)**: Hardened `matchPluginRoute()` to reject URL-encoded path traversal (`%2e%2e`, encoded slashes/backslashes) and rejected backslash URLs (`/\evil.com`) in `markdownToTipTapDoc()`.
+- **Visual Editing Bridge Hardening (`@rvcms/next@0.2.0`)**: Validated `accentColor` against strict hex regex and escaped CSS attribute selector values via `CSS.escape()` inside `VisualEditingBridge`.
+- **CSV Formula Injection Protection (`@rvcms/core@0.2.0`)**: Neutralized spreadsheet formula triggers (`=`, `+`, `@`, `\t`, `\r`, non-numeric `-`) inside `escapeCsvCell()`.
+- **Query Prototype & Recursion Guards (`@rvcms/core@0.2.0`)**: Blocked `__proto__`, `constructor`, and `prototype` segments with `hasOwnProperty` checks in `getValueByPath()` and enforced maximum `where` nesting depth (`12`) in `normalizeFindQuery()` and `matchesWhere()`.
+- **Request Body Size Limits (`@rvcms/next@0.2.0`)**: Added strict size caps in `readJsonBody()` / `readBoundedText()` (default **2 MB**, **25 MB** for `/system/restore` and `/import`), returning `413 PAYLOAD_TOO_LARGE`.
+- **Redirect Proxy & Security Headers (`@rvcms/next@0.2.0`, `apps/web`, `create-rvcms@0.2.0`)**: Added `pathname.length <= 512` and optional `internalOrigin` to `createRVCMSRedirectProxy()`, and added `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, and `Permissions-Policy` headers in `apps/web/next.config.ts` and `create-rvcms` templates.
+
+### Changed
+- **Starter Templates (`create-rvcms@0.2.0`)**: Updated generated `minimal`, `blog`, and `landing` templates to `@rvcms/core@^0.2.0` & `@rvcms/next@^0.2.0`, enabled `seoFieldsPlugin()`, `readingTimePlugin()`, and `aiAssistantPlugin()` out of the box, added optional AI env vars to `.env.example`, wired `VisualEditingBridge` + `rvcmsBlockProps()` into the `landing` template, and displayed `readingTimeMinutes` on `blog` post pages.
+
+### Added
+- **Official AI Content Assistant Plugin (`aiAssistantPlugin`, `@rvcms/core`, `@rvcms/next/admin`)**: Added zero-dependency AI plugin supporting Gemini (`GEMINI_API_KEY` via `x-goog-api-key` header, `thinkingConfig: { thinkingBudget: 0 }` on `gemini-2.5-flash`), OpenAI-compatible APIs (`OPENAI_API_KEY`, `RVCMS_AI_BASE_URL`, `RVCMS_AI_MODEL`), and custom `complete()` handlers with per-user rate limiting and no hardcoded default `maxOutputTokens` cap (optional `maxOutputTokens` setting). Mounts `/api/cms/plugins/ai-assistant/{status,generate-blocks,generate-content,generate-seo,summarize,translate}`, adds safe Markdown ↔ TipTap JSON utilities (`markdownToTipTapDoc`, `tipTapDocToMarkdown`, `appendTipTapDocs`) + `sanitizeGeneratedBlocks()`, and adds an **AI Assist** dropdown with **AI Page Section Builder** & **AI Rich Text Writer** modals in Document Editor (**Build Page Sections**, **Write / Improve Content**, **Generate SEO Meta**, **Summarize Excerpt**, **Translate EN → ID** including rich text).
+- **Interactive Visual Editing / 2-Way Block Sync (`@rvcms/next/visual-editing`, `@rvcms/next/admin`, `apps/web`)**: Added zero-dependency same-origin `VisualEditingBridge`, `rvcmsBlockProps()`, and `appendVisualEditingParam()`. Clicking a section in the Split-Screen Live Preview expands, scrolls to, and highlights the matching block in the editor; clicking a block header or **Locate in Live Preview** button scrolls and highlights the section in the preview. Includes a live **Visual Sync** badge and **Click to Edit / Browse** toggle.
+- **Official Plugin Architecture (`@rvcms/core`, `@rvcms/next`)**: Added `plugins: [...]` support in `defineConfig()` / `resolveConfig()`, `definePlugin()`, `normalizePluginRoutePath()`, and `matchPluginRoute()`. Plugins can extend config/schemas via `extendConfig()`, augment dynamic Schema Studio collections via `extendCollection()`, run `onInit(cms)` and LIFO `onClose(cms)` lifecycle hooks, mount custom REST routes under `/api/cms/plugins/<name>/*` (with `requireAuth` / `requireAdmin`, CSRF protection, and path-traversal safety), appear in `getSchemaSummary()` / `getSystemDiagnostics()` / OpenAPI 3.1 (`Plugins` tag), and render in the new **Installed Plugins** card in `/admin/system`.
+- **Built-in Official Plugins (`@rvcms/core`)**: Added `seoFieldsPlugin()` (idempotent `metaTitle`, `metaDescription`, `ogImage`, `noIndex` sidebar fields + auto-populate `beforeChange` hook) and `readingTimePlugin()` (read-only `readingTimeMinutes` field computed from TipTap JSON or plain/HTML text via `estimateReadingTimeMinutes()`).
+- **Documentation (`docs/plugins.md`)**: Added the Plugin System guide wired into the static Astro documentation site.
+
 ## [0.1.3] - 2026-12-29
 
 ### Changed

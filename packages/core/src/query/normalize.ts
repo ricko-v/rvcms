@@ -1,3 +1,4 @@
+import { ValidationError } from '../errors.js';
 import type {
   FindQuery,
   NormalizedFindQuery,
@@ -11,6 +12,12 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 100;
+const MAX_WHERE_DEPTH = 12;
+const FORBIDDEN_PATH_SEGMENTS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 function parseSortSpec(spec: SortSpec): SortField {
   if (typeof spec === 'string') {
@@ -51,10 +58,34 @@ export function mergeWhereClauses(
   return { and: valid };
 }
 
+function assertWhereDepth(where?: WhereClause, depth = 0): void {
+  if (!where || typeof where !== 'object') return;
+  if (depth > MAX_WHERE_DEPTH) {
+    throw new ValidationError([
+      {
+        path: 'where',
+        message: 'Query filter nesting exceeds maximum allowed depth.',
+      },
+    ]);
+  }
+  if (Array.isArray(where.and)) {
+    for (const child of where.and) {
+      assertWhereDepth(child, depth + 1);
+    }
+  }
+  if (Array.isArray(where.or)) {
+    for (const child of where.or) {
+      assertWhereDepth(child, depth + 1);
+    }
+  }
+}
+
 export function normalizeFindQuery(
   query: FindQuery = {},
   defaultSort: SortSpec = '-createdAt',
 ): NormalizedFindQuery {
+  assertWhereDepth(query.where);
+
   const page =
     typeof query.page === 'number' && Number.isFinite(query.page) && query.page >= 1
       ? Math.floor(query.page)
@@ -84,13 +115,27 @@ export function normalizeFindQuery(
 }
 
 function getValueByPath(obj: Record<string, unknown>, path: string): unknown {
+  if (!path || FORBIDDEN_PATH_SEGMENTS.has(path)) {
+    return undefined;
+  }
   if (!path.includes('.')) {
-    return obj[path];
+    return Object.prototype.hasOwnProperty.call(obj, path)
+      ? obj[path]
+      : undefined;
   }
   const segments = path.split('.');
+  if (segments.length > 8) {
+    return undefined;
+  }
   let current: unknown = obj;
   for (const segment of segments) {
-    if (current === null || typeof current !== 'object') {
+    if (
+      !segment ||
+      FORBIDDEN_PATH_SEGMENTS.has(segment) ||
+      current === null ||
+      typeof current !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(current, segment)
+    ) {
       return undefined;
     }
     current = (current as Record<string, unknown>)[segment];
@@ -200,20 +245,22 @@ function matchesCondition(
 export function matchesWhere(
   doc: Record<string, unknown>,
   where?: WhereClause,
+  depth = 0,
 ): boolean {
   if (!where) return true;
+  if (depth > MAX_WHERE_DEPTH) return false;
 
   for (const [key, value] of Object.entries(where)) {
     if (value === undefined) continue;
 
     if (key === 'and') {
       if (!Array.isArray(value)) return false;
-      if (!value.every((clause) => matchesWhere(doc, clause))) {
+      if (!value.every((clause) => matchesWhere(doc, clause, depth + 1))) {
         return false;
       }
     } else if (key === 'or') {
       if (!Array.isArray(value)) return false;
-      if (!value.some((clause) => matchesWhere(doc, clause))) {
+      if (!value.some((clause) => matchesWhere(doc, clause, depth + 1))) {
         return false;
       }
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {

@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/core",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Database-agnostic universal headless CMS core engine, schema builder, auth/RBAC/2FA, localization, webhooks, and media service.",
   "license": "MIT",
   "author": "ricko-v",

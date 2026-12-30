@@ -9,7 +9,7 @@ export default defineConfig([
     format: ['esm'],
     dts: true,
     sourcemap: true,
-    clean: true,
+    clean: false,
   },
   {
     entry: {
@@ -35,5 +35,18 @@ export default defineConfig([
       '@tiptap/extension-image',
       '@tiptap/pm',
     ],
+  },
+  {
+    entry: {
+      'visual-editing/index': 'src/visual-editing/index.tsx',
+    },
+    format: ['esm'],
+    dts: true,
+    sourcemap: true,
+    clean: false,
+    banner: {
+      js: '"use client";',
+    },
+    external: ['react', 'react-dom', 'react/jsx-runtime'],
   },
 ]);

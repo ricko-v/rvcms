@@ -29,6 +29,12 @@ export function SiteThemeToggle({
   activeLocale?: 'en' | 'id';
 }) {
   useEffect(() => {
+    const stored = getStoredScheme();
+    const meta = getMetaEl();
+    if (meta && stored) {
+      meta.content = stored;
+    }
+
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY) return;
       const meta = getMetaEl();

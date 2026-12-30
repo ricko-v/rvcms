@@ -3,6 +3,7 @@ import type {
   EmailAdapter,
   StorageAdapter,
 } from './adapters.js';
+import type { RVCMSPlugin } from './plugin.js';
 import type { CollectionConfig, GlobalConfig } from './schema.js';
 
 export type AdminThemeAlgorithm = 'light' | 'dark' | 'compact';
@@ -101,6 +102,11 @@ export interface RVCMSConfig {
    * Defaults to true.
    */
   auditLog?: boolean;
+  /**
+   * Official or custom rvcms plugins that extend config, register lifecycle hooks,
+   * or mount custom REST API routes under /api/cms/plugins/<pluginName>/*.
+   */
+  plugins?: RVCMSPlugin[];
 }
 
 export interface ResolvedSchema {
@@ -109,6 +115,7 @@ export interface ResolvedSchema {
   collectionMap: ReadonlyMap<string, CollectionConfig>;
   globalMap: ReadonlyMap<string, GlobalConfig>;
   localization?: ResolvedLocalizationConfig;
+  plugins?: RVCMSPlugin[];
 }
 
 export interface ResolvedConfig extends ResolvedSchema {
@@ -120,4 +127,5 @@ export interface ResolvedConfig extends ResolvedSchema {
   auditLog: boolean;
   webhookFetch?: typeof fetch;
   allowPrivateWebhookUrls: boolean;
+  plugins: RVCMSPlugin[];
 }

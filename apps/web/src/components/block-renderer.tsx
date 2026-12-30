@@ -1,3 +1,4 @@
+import { rvcmsBlockProps } from '@rvcms/next';
 import Link from 'next/link';
 import { DynamicFormEmbed } from './dynamic-form-embed';
 import { GalleryLightbox, type GalleryItem } from './gallery-lightbox';
@@ -152,7 +153,8 @@ export function BlockRenderer({
       {blocks.map((block, idx) => {
         const key = `${block.blockType ?? 'block'}-${idx}`;
         const sectionId = getAnchorId(block.blockType);
-        switch (block.blockType) {
+        const content = (() => {
+          switch (block.blockType) {
           case 'hero': {
             const ctaUrl =
               typeof block.ctaUrl === 'string' ? block.ctaUrl.trim() : '';
@@ -777,6 +779,13 @@ export function BlockRenderer({
           default:
             return null;
         }
+        })();
+        if (!content) return null;
+        return (
+          <div key={key} {...rvcmsBlockProps('sections', idx, block.blockType)}>
+            {content}
+          </div>
+        );
       })}
     </div>
   );

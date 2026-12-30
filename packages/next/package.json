@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/next",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Next.js App Router integration for rvcms: REST route handlers, Local API, redirect proxy, SEO feeds, and multi-theme Admin UI.",
   "license": "MIT",
   "author": "ricko-v",
@@ -46,7 +46,11 @@
       "types": "./dist/admin/index.d.ts",
       "import": "./dist/admin/index.js"
     },
-    "./admin.css": "./dist/admin/styles.css"
+    "./admin.css": "./dist/admin/styles.css",
+    "./visual-editing": {
+      "types": "./dist/visual-editing/index.d.ts",
+      "import": "./dist/visual-editing/index.js"
+    }
   },
   "files": [
     "dist",
@@ -114,7 +118,7 @@
     }
   },
   "scripts": {
-    "build": "tsup && node scripts/build-admin-css.mjs",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup && node scripts/build-admin-css.mjs",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

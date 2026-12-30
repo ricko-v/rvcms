@@ -1,3 +1,4 @@
+import { VisualEditingBridge } from '@rvcms/next/visual-editing';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnalyticsTracker } from './analytics-tracker';
@@ -479,6 +480,9 @@ export function SiteShell({
           path={currentPath}
           locale={activeLocale}
           disabled={isDraftPreview}
+        />
+        <VisualEditingBridge
+          accentColor={safeHex(settings.primaryColor, '#0f766e')}
         />
         <div className={containerClassName}>{children}</div>
       </main>

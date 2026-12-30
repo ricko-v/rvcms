@@ -2,6 +2,7 @@ import {
   escapeCsvCell,
   ForbiddenError,
   generateOpenApiSpec,
+  matchPluginRoute,
   normalizeRedirectPath,
   NotFoundError,
   parseCsvToRecords,
@@ -108,11 +109,42 @@ function isSecureRequest(request: Request): boolean {
   return request.url.startsWith('https://');
 }
 
+const DEFAULT_MAX_JSON_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BULK_JSON_BYTES = 25 * 1024 * 1024; // 25 MB
+
+async function readBoundedText(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  const lenHeader = request.headers.get('content-length');
+  if (lenHeader) {
+    const parsedLen = Number(lenHeader);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      throw new RVCMSError(
+        'Request body exceeds maximum allowed size.',
+        'PAYLOAD_TOO_LARGE',
+        413,
+      );
+    }
+  }
+  const rawText = await request.text();
+  if (Buffer.byteLength(rawText, 'utf8') > maxBytes) {
+    throw new RVCMSError(
+      'Request body exceeds maximum allowed size.',
+      'PAYLOAD_TOO_LARGE',
+      413,
+    );
+  }
+  return rawText;
+}
+
 async function readJsonBody(
   request: Request,
+  maxBytes = DEFAULT_MAX_JSON_BYTES,
 ): Promise<Record<string, unknown>> {
   try {
-    const parsed = (await request.json()) as unknown;
+    const rawText = await readBoundedText(request, maxBytes);
+    const parsed = JSON.parse(rawText) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new ValidationError([
         { path: '', message: 'Request body must be a JSON object' },
@@ -120,7 +152,7 @@ async function readJsonBody(
     }
     return parsed as Record<string, unknown>;
   } catch (error) {
-    if (error instanceof ValidationError) throw error;
+    if (error instanceof RVCMSError) throw error;
     throw new ValidationError([
       { path: '', message: 'Invalid JSON request body' },
     ]);
@@ -974,7 +1006,7 @@ export function createRVCMSRouteHandlers(
           second === 'restore' &&
           segments.length === 2
         ) {
-          const body = await readJsonBody(request);
+          const body = await readJsonBody(request, MAX_BULK_JSON_BYTES);
           const snapshot =
             body.snapshot && typeof body.snapshot === 'object'
               ? (body.snapshot as Record<string, unknown>)
@@ -1509,10 +1541,16 @@ export function createRVCMSRouteHandlers(
               }
             }
           } else if (contentType.includes('text/csv')) {
-            const text = await request.text();
+            const text = await readBoundedText(request, MAX_BULK_JSON_BYTES);
             records = parseCsvToRecords(text, colConfig);
           } else {
-            const parsed = (await request.json().catch(() => null)) as unknown;
+            const rawText = await readBoundedText(request, MAX_BULK_JSON_BYTES);
+            let parsed: unknown = null;
+            try {
+              parsed = JSON.parse(rawText);
+            } catch {
+              parsed = null;
+            }
             if (Array.isArray(parsed)) {
               records = parsed as Record<string, unknown>[];
             } else if (parsed && typeof parsed === 'object') {
@@ -1844,6 +1882,49 @@ export function createRVCMSRouteHandlers(
           const deleted = await cms.media.deleteMedia(second, { req: reqCtx });
           return jsonResponse({ deleted });
         }
+      }
+
+      // Custom plugin routes (/api/cms/plugins/<pluginName>/...)
+      if (first === 'plugins' && second) {
+        const plugin = cms.config.plugins.find((p) => p.name === second);
+        if (!plugin || !plugin.routes || plugin.routes.length === 0) {
+          throw new NotFoundError(`Plugin "${second}" not found.`);
+        }
+        const matched = matchPluginRoute(
+          plugin.routes,
+          method,
+          segments.slice(2),
+        );
+        if (!matched) {
+          throw new NotFoundError(
+            `Plugin route ${method} /${segments.join('/')} not found.`,
+          );
+        }
+        if (matched.route.requireAdmin) {
+          if (!reqCtx.user) {
+            throw new UnauthorizedError(
+              'Authentication required for this plugin route.',
+            );
+          }
+          if (reqCtx.user.role !== 'admin') {
+            throw new ForbiddenError(
+              'Admin privileges required for this plugin route.',
+            );
+          }
+        } else if (matched.route.requireAuth && !reqCtx.user) {
+          throw new UnauthorizedError(
+            'Authentication required for this plugin route.',
+          );
+        }
+
+        return await matched.route.handler({
+          cms,
+          req: reqCtx,
+          request,
+          url,
+          method,
+          params: matched.params,
+        });
       }
 
       throw new NotFoundError(

@@ -15,6 +15,18 @@ export function escapeCsvCell(value: unknown): string {
   } else {
     str = String(value);
   }
+  // Neutralize spreadsheet formula injection (Excel / Google Sheets / LibreOffice)
+  const firstChar = str.charAt(0);
+  if (
+    firstChar === '=' ||
+    firstChar === '+' ||
+    firstChar === '@' ||
+    firstChar === '\t' ||
+    firstChar === '\r' ||
+    (firstChar === '-' && !/^-\d+(?:\.\d+)?$/.test(str))
+  ) {
+    str = `'${str}`;
+  }
   if (
     str.includes(',') ||
     str.includes('"') ||

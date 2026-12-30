@@ -44,10 +44,19 @@ export const DOC_CATALOG: DocMeta[] = [
     href: '/docs/adapters',
   },
   {
+    slug: 'plugins',
+    title: 'Plugin System',
+    group: 'Core Concepts',
+    order: 4,
+    description:
+      'Extend schemas, lifecycle hooks, custom REST routes, and built-in SEO & reading-time plugins.',
+    href: '/docs/plugins',
+  },
+  {
     slug: 'api-and-security',
     title: 'API & Security',
     group: 'Reference & Studio',
-    order: 4,
+    order: 5,
     description:
       'Local API, @rvcms/client SDK, REST reference, Sessions & 2FA TOTP, RBAC, rate limiting, and webhooks.',
     href: '/docs/api-and-security',
@@ -56,7 +65,7 @@ export const DOC_CATALOG: DocMeta[] = [
     slug: 'admin-ui-and-theming',
     title: 'Admin UI & Theming',
     group: 'Reference & Studio',
-    order: 5,
+    order: 6,
     description:
       'DB-persisted Ant Design v6 + Tailwind v4 theming, all admin views, Brand Identity Studio, and custom fields.',
     href: '/docs/admin-ui-and-theming',
@@ -65,7 +74,7 @@ export const DOC_CATALOG: DocMeta[] = [
     slug: 'deployment',
     title: 'Deployment',
     group: 'Production',
-    order: 6,
+    order: 7,
     description:
       'Environment variables, Vercel + Postgres + R2, Docker Compose, and production checklist.',
     href: '/docs/deployment',

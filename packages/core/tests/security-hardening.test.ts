@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createRVCMS,
+  escapeCsvCell,
   field,
   isPrivateIpAddress,
+  matchesWhere,
   MemoryDatabaseAdapter,
+  normalizeFindQuery,
   sanitizeRelativeRedirect,
   validateSafeRedirectUrl,
   validateWebhookUrl,
   type RequestContext,
   type StorageAdapter,
+  type WhereClause,
 } from '../src/index.js';
 
 function createMockStorage(): StorageAdapter {
@@ -292,5 +296,42 @@ describe('security hardening (@rvcms/core)', () => {
     expect(
       await cms.delete('document_comments', comment.id, { req: adminReq }),
     ).toBe(true);
+  });
+
+  it('neutralizes CSV formula injection while keeping numeric negative values intact', () => {
+    expect(escapeCsvCell('=HYPERLINK("http://evil.com","Click")')).toBe(
+      `"'=HYPERLINK(""http://evil.com"",""Click"")"`,
+    );
+    expect(escapeCsvCell('+cmd|"/C calc"!A0')).toBe(`"'+cmd|""/C calc""!A0"`);
+    expect(escapeCsvCell('@SUM(1,2)')).toBe(`"'@SUM(1,2)"`);
+    expect(escapeCsvCell('-cmd')).toBe(`'-cmd`);
+    expect(escapeCsvCell('-42')).toBe('-42');
+    expect(escapeCsvCell('-3.14')).toBe('-3.14');
+  });
+
+  it('blocks prototype key traversal and deep nested where recursion', () => {
+    const doc = { title: 'Safe' };
+    expect(
+      matchesWhere(doc, { '__proto__.polluted': { equals: true } }),
+    ).toBe(false);
+    expect(
+      matchesWhere(doc, { constructor: { exists: true } }),
+    ).toBe(false);
+    expect(
+      matchesWhere(doc, { 'nested.prototype.x': { equals: 1 } }),
+    ).toBe(false);
+
+    let deep: WhereClause = { title: { equals: 'Safe' } };
+    for (let i = 0; i < 15; i++) {
+      deep = { and: [deep] };
+    }
+    expect(() => normalizeFindQuery({ where: deep })).toThrowError(
+      expect.objectContaining({
+        issues: expect.arrayContaining([
+          expect.objectContaining({ message: expect.stringMatching(/depth/i) }),
+        ]),
+      }),
+    );
+    expect(matchesWhere(doc, deep)).toBe(false);
   });
 });

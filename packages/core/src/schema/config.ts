@@ -1,4 +1,5 @@
 import { ConfigError } from '../errors.js';
+import { normalizePluginRoutePath } from '../plugins/define-plugin.js';
 import type {
   AdminThemePreset,
   ResolvedConfig,
@@ -6,6 +7,10 @@ import type {
   RVCMSConfig,
 } from '../types/config.js';
 import type { FieldDefinition } from '../types/fields.js';
+import type {
+  RVCMSPlugin,
+  RVCMSPluginHttpMethod,
+} from '../types/plugin.js';
 import type { CollectionConfig, GlobalConfig } from '../types/schema.js';
 import {
   SYSTEM_COLLECTION_SLUGS,
@@ -13,6 +18,14 @@ import {
 } from './system-collections.js';
 
 const SLUG_REGEX = /^[a-z][a-z0-9_-]*$/;
+const ALLOWED_PLUGIN_METHODS = new Set<RVCMSPluginHttpMethod>([
+  'GET',
+  'POST',
+  'PATCH',
+  'PUT',
+  'DELETE',
+  '*',
+]);
 
 export const DEFAULT_THEME_PRESETS: Record<string, AdminThemePreset> = {
   light: {
@@ -161,8 +174,66 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
     throw new ConfigError('A database adapter ("db") is required in config.');
   }
 
-  const userCollections = config.collections ?? [];
-  const globals: GlobalConfig[] = config.globals ?? [];
+  const plugins: RVCMSPlugin[] = config.plugins ?? [];
+  const seenPluginNames = new Set<string>();
+  for (const plugin of plugins) {
+    if (!plugin || typeof plugin !== 'object' || typeof plugin.name !== 'string') {
+      throw new ConfigError('Each plugin must be an object with a string "name".');
+    }
+    if (!SLUG_REGEX.test(plugin.name)) {
+      throw new ConfigError(
+        `Invalid plugin name "${plugin.name}". Plugin names must match ${SLUG_REGEX.source}.`,
+      );
+    }
+    if (seenPluginNames.has(plugin.name)) {
+      throw new ConfigError(`Duplicate plugin name "${plugin.name}".`);
+    }
+    seenPluginNames.add(plugin.name);
+
+    if (plugin.routes) {
+      const seenRoutes = new Set<string>();
+      for (const route of plugin.routes) {
+        if (!ALLOWED_PLUGIN_METHODS.has(route.method)) {
+          throw new ConfigError(
+            `Plugin "${plugin.name}" route uses invalid HTTP method "${String(route.method)}".`,
+          );
+        }
+        const normalizedPath = normalizePluginRoutePath(route.path);
+        if (typeof route.handler !== 'function') {
+          throw new ConfigError(
+            `Plugin "${plugin.name}" route "${route.method} ${normalizedPath}" is missing a handler function.`,
+          );
+        }
+        const key = `${route.method}:${normalizedPath}`;
+        if (seenRoutes.has(key)) {
+          throw new ConfigError(
+            `Plugin "${plugin.name}" defines duplicate route "${route.method} ${normalizedPath}".`,
+          );
+        }
+        seenRoutes.add(key);
+      }
+    }
+  }
+
+  let workingConfig: RVCMSConfig = config;
+  for (const plugin of plugins) {
+    if (plugin.extendConfig) {
+      const next = plugin.extendConfig(workingConfig);
+      if (!next || typeof next !== 'object') {
+        throw new ConfigError(
+          `Plugin "${plugin.name}" extendConfig() must return a valid config object.`,
+        );
+      }
+      workingConfig = next;
+    }
+  }
+
+  if (!workingConfig.db) {
+    throw new ConfigError('A database adapter ("db") is required in config.');
+  }
+
+  const userCollections = workingConfig.collections ?? [];
+  const globals: GlobalConfig[] = workingConfig.globals ?? [];
 
   const userCollectionSlugs = new Set<string>();
   for (const col of userCollections) {
@@ -225,9 +296,9 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
 
   const mergedPresets: Record<string, AdminThemePreset> = {
     ...DEFAULT_THEME_PRESETS,
-    ...(config.admin?.theme?.presets ?? {}),
+    ...(workingConfig.admin?.theme?.presets ?? {}),
   };
-  const defaultTheme = config.admin?.theme?.defaultTheme ?? 'light';
+  const defaultTheme = workingConfig.admin?.theme?.defaultTheme ?? 'light';
   if (!mergedPresets[defaultTheme]) {
     throw new ConfigError(
       `Admin defaultTheme "${defaultTheme}" does not match any configured theme preset.`,
@@ -235,8 +306,8 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
   }
 
   let localization: ResolvedLocalizationConfig | undefined;
-  if (config.localization) {
-    const { locales, defaultLocale, fallback } = config.localization;
+  if (workingConfig.localization) {
+    const { locales, defaultLocale, fallback } = workingConfig.localization;
     if (!Array.isArray(locales) || locales.length === 0) {
       throw new ConfigError(
         'localization.locales must contain at least one locale definition.',
@@ -271,29 +342,31 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
     collectionMap,
     globalMap,
     localization,
-    db: config.db,
-    storage: config.storage,
-    email: config.email,
-    webhookFetch: config.webhookFetch,
-    allowPrivateWebhookUrls: config.allowPrivateWebhookUrls === true,
+    db: workingConfig.db,
+    storage: workingConfig.storage,
+    email: workingConfig.email,
+    webhookFetch: workingConfig.webhookFetch,
+    allowPrivateWebhookUrls: workingConfig.allowPrivateWebhookUrls === true,
+    plugins,
     admin: {
-      basePath: config.admin?.basePath ?? '/admin',
+      basePath: workingConfig.admin?.basePath ?? '/admin',
       branding: {
-        title: config.admin?.branding?.title ?? 'rvcms',
-        logo: config.admin?.branding?.logo,
-        favicon: config.admin?.branding?.favicon,
+        title: workingConfig.admin?.branding?.title ?? 'rvcms',
+        logo: workingConfig.admin?.branding?.logo,
+        favicon: workingConfig.admin?.branding?.favicon,
       },
       theme: {
         defaultTheme,
-        allowUserSwitch: config.admin?.theme?.allowUserSwitch ?? true,
+        allowUserSwitch: workingConfig.admin?.theme?.allowUserSwitch ?? true,
         presets: mergedPresets,
       },
     },
     auth: {
-      secret: config.auth?.secret,
-      sessionTtlSeconds: config.auth?.sessionTtlSeconds ?? 60 * 60 * 24 * 7,
-      cookieName: config.auth?.cookieName ?? 'rvcms_session',
+      secret: workingConfig.auth?.secret,
+      sessionTtlSeconds:
+        workingConfig.auth?.sessionTtlSeconds ?? 60 * 60 * 24 * 7,
+      cookieName: workingConfig.auth?.cookieName ?? 'rvcms_session',
     },
-    auditLog: config.auditLog !== false,
+    auditLog: workingConfig.auditLog !== false,
   };
 }

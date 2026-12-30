@@ -28,3 +28,11 @@ export {
   type RVCMSSitemapOptions,
   type SitemapEntry,
 } from './seo/feeds.js';
+export {
+  appendVisualEditingParam,
+  isVisualEditingMessage,
+  rvcmsBlockProps,
+  VISUAL_EDITING_QUERY_PARAM,
+  type RVCMSBlockDataAttributes,
+  type RVCMSVisualEditingMessage,
+} from './visual-editing/protocol.js';

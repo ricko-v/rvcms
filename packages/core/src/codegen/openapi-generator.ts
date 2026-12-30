@@ -1,3 +1,4 @@
+import { normalizePluginRoutePath } from '../plugins/define-plugin.js';
 import type { ResolvedSchema } from '../types/config.js';
 import type { FieldDefinition } from '../types/fields.js';
 import type { CollectionConfig, GlobalConfig } from '../types/schema.js';
@@ -1124,6 +1125,61 @@ export function generateOpenApiSpec(
 
   for (const g of schema.globals) {
     addGlobalSchemaAndPath(g, schemas, paths, hasLocalization);
+  }
+
+  for (const plugin of schema.plugins ?? []) {
+    for (const route of plugin.routes ?? []) {
+      const normalized = normalizePluginRoutePath(route.path);
+      const paramNames: string[] = [];
+      const openApiSegments =
+        normalized === '/'
+          ? []
+          : normalized
+              .slice(1)
+              .split('/')
+              .map((seg) => {
+                if (seg.startsWith(':') && seg.length > 1) {
+                  const p = seg.slice(1);
+                  paramNames.push(p);
+                  return `{${p}}`;
+                }
+                return seg;
+              });
+      const subPath =
+        openApiSegments.length === 0 ? '' : `/${openApiSegments.join('/')}`;
+      const fullPath = `/plugins/${plugin.name}${subPath}`;
+
+      const pathEntry =
+        (paths[fullPath] as Record<string, unknown> | undefined) ?? {};
+      const parameters = paramNames.map((name) => ({
+        name,
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      }));
+      const operation: Record<string, unknown> = {
+        tags: ['Plugins'],
+        summary: route.summary ?? `${plugin.name}: ${route.method} ${normalized}`,
+        ...(route.description ? { description: route.description } : {}),
+        ...(parameters.length > 0 ? { parameters } : {}),
+        responses: {
+          '200': { description: 'Plugin response' },
+          ...(route.requireAuth || route.requireAdmin
+            ? { '401': { description: 'Authentication required' } }
+            : {}),
+          ...(route.requireAdmin
+            ? { '403': { description: 'Admin access required' } }
+            : {}),
+        },
+      };
+
+      const methods =
+        route.method === '*' ? ['get', 'post'] : [route.method.toLowerCase()];
+      for (const m of methods) {
+        pathEntry[m] = operation;
+      }
+      paths[fullPath] = pathEntry;
+    }
   }
 
   return {

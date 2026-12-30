@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { cookies, draftMode } from 'next/headers';
-import { notFound, permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { getCMS } from '@/cms/rvcms.config';
 import { BlockRenderer } from '@/components/block-renderer';
 import { JsonLd } from '@/components/json-ld';
@@ -61,24 +61,35 @@ export async function generateMetadata({
       ? settings.siteName.trim()
       : 'rvcms Studio';
   const title = String(pageDoc.title ?? siteName);
+  const metaTitle =
+    typeof pageDoc.metaTitle === 'string' && pageDoc.metaTitle.trim()
+      ? pageDoc.metaTitle.trim()
+      : `${title} — ${siteName}`;
   const description =
-    typeof pageDoc.excerpt === 'string' && pageDoc.excerpt.trim()
-      ? pageDoc.excerpt.trim()
-      : typeof settings.tagline === 'string'
-        ? settings.tagline
-        : undefined;
+    typeof pageDoc.metaDescription === 'string' && pageDoc.metaDescription.trim()
+      ? pageDoc.metaDescription.trim()
+      : typeof pageDoc.excerpt === 'string' && pageDoc.excerpt.trim()
+        ? pageDoc.excerpt.trim()
+        : typeof settings.tagline === 'string'
+          ? settings.tagline
+          : undefined;
 
-  const faviconUrl = await resolveMediaUrl(cms, settings.favicon);
+  const [faviconUrl, ogImageUrl] = await Promise.all([
+    resolveMediaUrl(cms, settings.favicon),
+    resolveMediaUrl(cms, pageDoc.ogImage),
+  ]);
 
   return buildPageMetadata({
-    title: `${title} — ${siteName}`,
+    title: metaTitle,
     description,
     path: `/${encodeURIComponent(decodedSlug)}`,
     siteName,
     accent: safeHex(settings.primaryColor, '#0f766e'),
     bg: safeHex(settings.backgroundColor, '#f6f1e9'),
     badge: `/${decodedSlug}`,
+    imageUrl: ogImageUrl,
     faviconUrl,
+    noIndex: Boolean(pageDoc.noIndex),
     type: 'website',
   });
 }
@@ -88,10 +99,10 @@ export default async function DynamicRootPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; rvcms_visual?: string }>;
 }) {
   const { slug } = await params;
-  const { lang } = await searchParams;
+  const { lang, rvcms_visual } = await searchParams;
   const activeLocale = lang === 'id' ? 'id' : 'en';
   const decodedSlug = decodeURIComponent(slug);
   const { isEnabled: isDraftPreview } = await draftMode();
@@ -137,6 +148,12 @@ export default async function DynamicRootPage({
       ? settings.homePageSlug.trim().toLowerCase()
       : 'home';
   if (!isDraftPreview && decodedSlug.trim().toLowerCase() === configuredHomeSlug) {
+    if (rvcms_visual === '1') {
+      const target = lang
+        ? `/?lang=${encodeURIComponent(lang)}&rvcms_visual=1`
+        : '/?rvcms_visual=1';
+      redirect(target);
+    }
     permanentRedirect(lang ? `/?lang=${encodeURIComponent(lang)}` : '/');
   }
 

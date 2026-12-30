@@ -15,8 +15,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     '@ant-design/icons': '^6.3.4',
     '@ant-design/nextjs-registry': '^1.3.0',
     '@rvcms/client': '^0.1.0',
-    '@rvcms/core': '^0.1.1',
-    '@rvcms/next': '^0.1.2',
+    '@rvcms/core': '^0.2.0',
+    '@rvcms/next': '^0.2.0',
     '@tiptap/extension-image': '^3.35.3',
     '@tiptap/react': '^3.35.3',
     '@tiptap/starter-kit': '^3.35.3',
@@ -123,13 +123,25 @@ function buildEnvExample(opts: ResolvedScaffoldOptions): string {
     lines.push('', '# Email', 'SMTP_FROM="rvcms <noreply@rvcms.local>"');
   }
 
+  lines.push(
+    '',
+    '# AI Content Assistant Plugin (optional — set one key to enable AI Assist in Editor)',
+    '# GEMINI_API_KEY=',
+    '# OPENAI_API_KEY=',
+    '# RVCMS_AI_MODEL=gemini-2.5-flash',
+    '# RVCMS_AI_BASE_URL=https://api.openai.com/v1',
+  );
   lines.push('');
   return lines.join('\n');
 }
 
 function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
+  const coreImports =
+    opts.template === 'minimal'
+      ? `aiAssistantPlugin, consoleEmailAdapter, field, seoFieldsPlugin, type RVCMSConfig`
+      : `aiAssistantPlugin, consoleEmailAdapter, field, readingTimePlugin, seoFieldsPlugin, type RVCMSConfig`;
   const imports: string[] = [
-    `import { consoleEmailAdapter, field, type RVCMSConfig } from '@rvcms/core';`,
+    `import { ${coreImports} } from '@rvcms/core';`,
   ];
 
   if (opts.db === 'postgres') {
@@ -484,6 +496,18 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
     ],`;
   }
 
+  const pluginsBlock =
+    opts.template === 'minimal'
+      ? `    plugins: [
+      seoFieldsPlugin(),
+      aiAssistantPlugin(),
+    ],`
+      : `    plugins: [
+      seoFieldsPlugin(),
+      readingTimePlugin(),
+      aiAssistantPlugin(),
+    ],`;
+
   return `${imports.join('\n')}
 
 export function buildConfig(): RVCMSConfig {
@@ -491,6 +515,7 @@ export function buildConfig(): RVCMSConfig {
 ${dbBlock}
 ${storageBlock}
 ${emailBlock}
+${pluginsBlock}
 ${collectionsBlock}
 ${globalsBlock}
   };
@@ -777,6 +802,11 @@ export default async function PostPage({
       </header>
       <article className="rv-card">
         <h1>{String(post.title ?? 'Untitled')}</h1>
+        {typeof post.readingTimeMinutes === 'number' && post.readingTimeMinutes > 0 ? (
+          <p className="rv-muted" style={{ fontSize: '0.85rem', marginTop: '-0.25rem' }}>
+            {post.readingTimeMinutes} min read
+          </p>
+        ) : null}
         {post.excerpt ? <p className="rv-muted">{String(post.excerpt)}</p> : null}
         <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '1.5rem 0' }} />
         <div>{renderRichText(post.content)}</div>
@@ -788,7 +818,8 @@ export default async function PostPage({
 }
 
 function buildLandingRenderer(): string {
-  return `import Link from 'next/link';
+  return `import { rvcmsBlockProps } from '@rvcms/next';
+import Link from 'next/link';
 
 interface BlockData {
   blockType?: string;
@@ -826,69 +857,77 @@ export function LandingBlocks({ sections }: { sections: unknown }) {
   return (
     <>
       {blocks.map((block, i) => {
-        switch (block.blockType) {
-          case 'hero':
-            return (
-              <section key={i} className="rv-card" style={{ padding: '3rem 2rem' }}>
-                {block.badge ? <span className="rv-badge">{block.badge}</span> : null}
-                <h1 style={{ fontSize: '2.25rem', margin: '0.75rem 0' }}>
-                  {block.heading ?? 'Build faster with rvcms'}
-                </h1>
-                {block.subheading ? (
-                  <p className="rv-muted" style={{ maxWidth: 640 }}>{block.subheading}</p>
-                ) : null}
-                {block.ctaLabel ? (
-                  <div style={{ marginTop: '1.25rem' }}>
-                    <Link href={safeHref(block.ctaUrl)} className="rv-btn">
-                      {block.ctaLabel}
-                    </Link>
-                  </div>
-                ) : null}
-              </section>
-            );
-          case 'features':
-            return (
-              <section key={i} className="rv-card">
-                <h2>{block.heading ?? 'Features'}</h2>
-                <div className="rv-grid">
-                  {(block.items ?? []).map((item, j) => (
-                    <div key={j} style={{ border: '1px solid var(--border)', borderRadius: '0.6rem', padding: '1rem' }}>
-                      <h3 style={{ marginTop: 0 }}>{item.title ?? ''}</h3>
-                      <p className="rv-muted" style={{ marginBottom: 0 }}>{item.description ?? ''}</p>
+        const content = (() => {
+          switch (block.blockType) {
+            case 'hero':
+              return (
+                <section className="rv-card" style={{ padding: '3rem 2rem' }}>
+                  {block.badge ? <span className="rv-badge">{block.badge}</span> : null}
+                  <h1 style={{ fontSize: '2.25rem', margin: '0.75rem 0' }}>
+                    {block.heading ?? 'Build faster with rvcms'}
+                  </h1>
+                  {block.subheading ? (
+                    <p className="rv-muted" style={{ maxWidth: 640 }}>{block.subheading}</p>
+                  ) : null}
+                  {block.ctaLabel ? (
+                    <div style={{ marginTop: '1.25rem' }}>
+                      <Link href={safeHref(block.ctaUrl)} className="rv-btn">
+                        {block.ctaLabel}
+                      </Link>
                     </div>
+                  ) : null}
+                </section>
+              );
+            case 'features':
+              return (
+                <section className="rv-card">
+                  <h2>{block.heading ?? 'Features'}</h2>
+                  <div className="rv-grid">
+                    {(block.items ?? []).map((item, j) => (
+                      <div key={j} style={{ border: '1px solid var(--border)', borderRadius: '0.6rem', padding: '1rem' }}>
+                        <h3 style={{ marginTop: 0 }}>{item.title ?? ''}</h3>
+                        <p className="rv-muted" style={{ marginBottom: 0 }}>{item.description ?? ''}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            case 'faq':
+              return (
+                <section className="rv-card">
+                  <h2>{block.heading ?? 'FAQ'}</h2>
+                  {(block.items ?? []).map((item, j) => (
+                    <details key={j} style={{ borderTop: '1px solid var(--border)', padding: '0.75rem 0' }}>
+                      <summary style={{ fontWeight: 600, cursor: 'pointer' }}>
+                        {item.question ?? ''}
+                      </summary>
+                      <p className="rv-muted">{item.answer ?? ''}</p>
+                    </details>
                   ))}
-                </div>
-              </section>
-            );
-          case 'faq':
-            return (
-              <section key={i} className="rv-card">
-                <h2>{block.heading ?? 'FAQ'}</h2>
-                {(block.items ?? []).map((item, j) => (
-                  <details key={j} style={{ borderTop: '1px solid var(--border)', padding: '0.75rem 0' }}>
-                    <summary style={{ fontWeight: 600, cursor: 'pointer' }}>
-                      {item.question ?? ''}
-                    </summary>
-                    <p className="rv-muted">{item.answer ?? ''}</p>
-                  </details>
-                ))}
-              </section>
-            );
-          case 'cta':
-            return (
-              <section key={i} className="rv-card" style={{ textAlign: 'center' }}>
-                <h2>{block.heading ?? 'Ready to launch?'}</h2>
-                {block.body ? <p className="rv-muted">{block.body}</p> : null}
-                {block.buttonLabel ? (
-                  <Link href={safeHref(block.buttonUrl)} className="rv-btn">
-                    {block.buttonLabel}
-                  </Link>
-                ) : null}
-              </section>
-            );
-          default:
-            return null;
-        }
+                </section>
+              );
+            case 'cta':
+              return (
+                <section className="rv-card" style={{ textAlign: 'center' }}>
+                  <h2>{block.heading ?? 'Ready to launch?'}</h2>
+                  {block.body ? <p className="rv-muted">{block.body}</p> : null}
+                  {block.buttonLabel ? (
+                    <Link href={safeHref(block.buttonUrl)} className="rv-btn">
+                      {block.buttonLabel}
+                    </Link>
+                  ) : null}
+                </section>
+              );
+            default:
+              return null;
+          }
+        })();
+        if (!content) return null;
+        return (
+          <div key={i} {...rvcmsBlockProps('sections', i, block.blockType)}>
+            {content}
+          </div>
+        );
       })}
     </>
   );
@@ -1028,7 +1067,27 @@ export function generateProjectFiles(
     )}\n`,
     'next.config.ts': `import type { NextConfig } from 'next';
 
-const nextConfig: NextConfig = {};
+const securityHeaders = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=()',
+  },
+];
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: securityHeaders,
+      },
+    ];
+  },
+};
 
 export default nextConfig;
 `,
@@ -1146,7 +1205,7 @@ export default async function AdminPage() {
 `,
     'src/app/layout.tsx': `import type { Metadata } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
-import { getCMS } from '@/cms/rvcms.config';
+${opts.template === 'landing' ? "import { VisualEditingBridge } from '@rvcms/next/visual-editing';\n" : ''}import { getCMS } from '@/cms/rvcms.config';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -1182,7 +1241,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       lang="en"
       style={{ '--accent': accent, '--bg': bg } as CSSProperties}
     >
-      <body>{children}</body>
+      <body>
+        ${opts.template === 'landing' ? '<VisualEditingBridge accentColor={accent} />\n        ' : ''}{children}
+      </body>
     </html>
   );
 }

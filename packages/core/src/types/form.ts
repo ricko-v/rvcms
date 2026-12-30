@@ -1,3 +1,4 @@
+import type { RVCMSPluginSummary } from './plugin.js';
 import type { BaseDocument } from './schema.js';
 
 export type FormFieldType =
@@ -93,6 +94,7 @@ export interface SystemDiagnosticsSummary {
     system: Record<string, number>;
   };
   totalMediaBytes: number;
+  plugins: RVCMSPluginSummary[];
   nodeVersion: string;
   uptimeSeconds: number;
   timestamp: string;

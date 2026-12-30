@@ -1,3 +1,4 @@
+import { estimateReadingTimeMinutes } from '@rvcms/core';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
@@ -187,6 +188,17 @@ export default async function PostsIndexPage({
     });
   };
 
+  const formatReadingTime = (post: Record<string, unknown>): string | null => {
+    const stored =
+      typeof post.readingTimeMinutes === 'number' && post.readingTimeMinutes > 0
+        ? post.readingTimeMinutes
+        : 0;
+    const mins =
+      stored > 0 ? stored : estimateReadingTimeMinutes(post.content, 200);
+    if (mins <= 0) return null;
+    return isId ? `${mins} menit baca` : `${mins} min read`;
+  };
+
   return (
     <SiteShell
       settings={settings}
@@ -326,6 +338,7 @@ export default async function PostsIndexPage({
                   ? (spotlightPost.category as PopulatedCategory)
                   : null;
               const dateLabel = formatPostDate(spotlightPost);
+              const readingTimeLabel = formatReadingTime(spotlightPost);
               return (
                 <Link
                   href={`/posts/${slug}${activeLocale === 'id' ? '?lang=id' : ''}`}
@@ -359,6 +372,12 @@ export default async function PostsIndexPage({
                         </span>
                       )}
                       {dateLabel && <span>{dateLabel}</span>}
+                      {readingTimeLabel && (
+                        <span className="inline-flex items-center gap-2">
+                          {dateLabel && <span aria-hidden="true">·</span>}
+                          <span>{readingTimeLabel}</span>
+                        </span>
+                      )}
                     </div>
                     <h2 className="rvcms-display mt-4 text-3xl font-normal leading-tight text-[var(--pub-ink)] transition group-hover:text-[var(--site-accent,#0f766e)]">
                       {String(spotlightPost.title ?? 'Untitled')}
@@ -390,6 +409,7 @@ export default async function PostsIndexPage({
                       ? (post.category as PopulatedCategory)
                       : null;
                   const dateLabel = formatPostDate(post);
+                  const readingTimeLabel = formatReadingTime(post);
                   return (
                     <Link
                       key={post.id}
@@ -413,6 +433,12 @@ export default async function PostsIndexPage({
                             </span>
                           )}
                           {dateLabel && <span>{dateLabel}</span>}
+                          {readingTimeLabel && (
+                            <span className="inline-flex items-center gap-2">
+                              {dateLabel && <span aria-hidden="true">·</span>}
+                              <span>{readingTimeLabel}</span>
+                            </span>
+                          )}
                         </div>
                         <h3 className="rvcms-display mt-3 text-xl font-normal leading-snug text-[var(--pub-ink)] transition group-hover:text-[var(--site-accent,#0f766e)]">
                           {String(post.title ?? 'Untitled')}

@@ -1,3 +1,4 @@
+import { estimateReadingTimeMinutes } from '@rvcms/core';
 import type { Metadata } from 'next';
 import { cookies, draftMode } from 'next/headers';
 import Link from 'next/link';
@@ -64,25 +65,35 @@ export async function generateMetadata({
       ? (post.category as { name?: string })
       : null;
   const title = String(post.title ?? 'Untitled');
+  const metaTitle =
+    typeof post.metaTitle === 'string' && post.metaTitle.trim()
+      ? post.metaTitle.trim()
+      : `${title} — ${siteName}`;
   const description =
-    typeof post.excerpt === 'string' && post.excerpt.trim()
-      ? post.excerpt.trim()
-      : typeof settings.tagline === 'string'
-        ? settings.tagline
-        : undefined;
+    typeof post.metaDescription === 'string' && post.metaDescription.trim()
+      ? post.metaDescription.trim()
+      : typeof post.excerpt === 'string' && post.excerpt.trim()
+        ? post.excerpt.trim()
+        : typeof settings.tagline === 'string'
+          ? settings.tagline
+          : undefined;
 
-  const faviconUrl = await resolveMediaUrl(cms, settings.favicon);
+  const [faviconUrl, customOgImageUrl] = await Promise.all([
+    resolveMediaUrl(cms, settings.favicon),
+    resolveMediaUrl(cms, post.ogImage),
+  ]);
 
   return buildPageMetadata({
-    title: `${title} — ${siteName}`,
+    title: metaTitle,
     description,
     path: `/posts/${encodeURIComponent(decodedSlug)}`,
     siteName,
     accent: safeHex(settings.primaryColor, '#0f766e'),
     bg: safeHex(settings.backgroundColor, '#f6f1e9'),
     badge: category?.name ?? 'Article',
-    imageUrl: cover?.url ?? null,
+    imageUrl: customOgImageUrl ?? cover?.url ?? null,
     faviconUrl,
+    noIndex: Boolean(post.noIndex),
     type: 'article',
   });
 }
@@ -154,6 +165,15 @@ export default async function PostDetailPage({
       ? post.publishedAt
       : post.updatedAt;
 
+  const storedMinutes =
+    typeof post.readingTimeMinutes === 'number' && post.readingTimeMinutes > 0
+      ? post.readingTimeMinutes
+      : 0;
+  const readingMinutes =
+    storedMinutes > 0
+      ? storedMinutes
+      : estimateReadingTimeMinutes(post.content, 200);
+
   const navbarMenu = frontendMenus[0];
   const canEdit =
     reqCtx.user?.role === 'admin' || reqCtx.user?.role === 'editor';
@@ -193,7 +213,7 @@ export default async function PostDetailPage({
           : null
       }
       editLabel={activeLocale === 'id' ? 'Edit Artikel' : 'Edit Post'}
-      containerClassName="mx-auto max-w-3xl px-5 pb-20 pt-10 sm:px-8"
+      containerClassName="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8"
     >
       <JsonLd data={articleJsonLd} />
       <div className="mb-8">
@@ -208,7 +228,7 @@ export default async function PostDetailPage({
         </Link>
       </div>
 
-      <article className="rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-7 shadow-[0_18px_40px_-28px_rgba(24,21,18,0.22)] sm:p-11">
+      <article className="rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-7 shadow-[0_18px_40px_-28px_rgba(24,21,18,0.22)] sm:p-11 lg:px-16 lg:py-14">
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-3 font-mono text-xs uppercase tracking-wider text-[var(--pub-subtle)]">
             {category?.name && (
@@ -228,6 +248,16 @@ export default async function PostDetailPage({
                 )}
               </time>
             )}
+            {readingMinutes > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                {displayDate && <span aria-hidden="true">·</span>}
+                <span>
+                  {activeLocale === 'id'
+                    ? `${readingMinutes} menit baca`
+                    : `${readingMinutes} min read`}
+                </span>
+              </span>
+            )}
           </div>
 
           <h1 className="rvcms-display mt-4 text-4xl font-normal leading-[1.1] tracking-tight text-[var(--pub-ink)] sm:text-5xl">
@@ -246,7 +276,7 @@ export default async function PostDetailPage({
             <img
               src={cover.url}
               alt={String(cover.alt ?? post.title ?? '')}
-              className="max-h-[460px] w-full object-cover"
+              className="max-h-[540px] w-full object-cover"
             />
             {typeof cover.caption === 'string' && cover.caption.trim() && (
               <figcaption className="px-4 py-2.5 text-center text-xs text-[var(--pub-subtle)]">

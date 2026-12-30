@@ -97,4 +97,24 @@ describe('createRVCMSRedirectProxy', () => {
     await uncachedProxy(new Request('https://site.local/normal-page'));
     expect(missFetch).toHaveBeenCalledTimes(3);
   });
+
+  it('skips excessively long paths and uses internalOrigin when configured', async () => {
+    const seenUrls: string[] = [];
+    const proxy = createRVCMSRedirectProxy({
+      internalOrigin: 'http://127.0.0.1:4000',
+      fetch: async (input) => {
+        seenUrls.push(String(input));
+        return new Response(JSON.stringify({ matched: false }), { status: 200 });
+      },
+    });
+
+    const longPath = `/${'a'.repeat(520)}`;
+    expect(await proxy(new Request(`https://spoofed.example${longPath}`))).toBeNull();
+    expect(seenUrls).toHaveLength(0);
+
+    await proxy(new Request('https://spoofed.example/check-me'));
+    expect(seenUrls[0]).toBe(
+      'http://127.0.0.1:4000/api/cms/redirects/resolve?path=%2Fcheck-me',
+    );
+  });
 });

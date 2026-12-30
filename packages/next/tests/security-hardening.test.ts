@@ -402,4 +402,27 @@ describe('security hardening (@rvcms/next)', () => {
       expect(res, `proxy should reject ${target}`).toBeNull();
     }
   });
+
+  it('rejects oversized JSON request bodies with 413 PAYLOAD_TOO_LARGE', async () => {
+    const getCMS = createLocalCMS(
+      {
+        db: sqliteAdapter({ url: ':memory:' }),
+        collections: [],
+      },
+      { cacheKey },
+    );
+    const handlers = createRVCMSRouteHandlers(getCMS);
+    const bigPayload = JSON.stringify({ data: 'x'.repeat(2 * 1024 * 1024 + 64) });
+    const res = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/forms/contact/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bigPayload,
+      }),
+      makeCtx('forms/contact/submit'),
+    );
+    expect(res.status).toBe(413);
+    const json = (await res.json()) as { error?: { code?: string } };
+    expect(json.error?.code).toBe('PAYLOAD_TOO_LARGE');
+  });
 });

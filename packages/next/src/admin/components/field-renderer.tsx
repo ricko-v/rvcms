@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AimOutlined,
   ArrowDownOutlined,
   ArrowUpOutlined,
   CopyOutlined,
@@ -34,7 +35,7 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { RVCMSApiClient } from '../lib/api-client.js';
 import { slugify } from '../lib/slugify.js';
 import { MediaPickerModal } from './media-picker-modal.js';
@@ -67,6 +68,12 @@ export interface FieldRendererProps {
   collections?: SchemaCollectionSummary[];
   localization?: ResolvedLocalizationConfig | null;
   localeBadge?: string;
+  activeBlock?: { field: string; index: number } | null;
+  onFocusBlock?: (
+    fieldName: string,
+    index: number,
+    scrollPreview?: boolean,
+  ) => void;
   onChange: (value: unknown) => void;
 }
 
@@ -738,6 +745,8 @@ export function FieldRenderer({
   collections,
   localization,
   localeBadge,
+  activeBlock,
+  onFocusBlock,
   onChange,
 }: FieldRendererProps) {
   const label = field.label ?? humanizeLabel(field.name);
@@ -746,6 +755,27 @@ export function FieldRenderer({
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<number, boolean>>({});
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
+  const blockCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (
+      field.type === 'blocks' &&
+      activeBlock &&
+      activeBlock.field === field.name
+    ) {
+      setCollapsedBlocks((prev) =>
+        prev[activeBlock.index]
+          ? { ...prev, [activeBlock.index]: false }
+          : prev,
+      );
+      const targetEl = blockCardRefs.current[activeBlock.index];
+      if (targetEl) {
+        requestAnimationFrame(() => {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+    }
+  }, [activeBlock, field.name, field.type]);
 
   const renderControl = () => {
     const customComp = field.admin?.component
@@ -1162,10 +1192,16 @@ export function FieldRenderer({
               const blockType = String(item.blockType ?? '');
               const def = blockMap.get(blockType);
               const isCollapsed = Boolean(collapsedBlocks[idx]);
+              const isActiveBlock =
+                activeBlock?.field === field.name &&
+                activeBlock?.index === idx;
               const summary = getBlockSummary(item);
               return (
                 <div
                   key={idx}
+                  ref={(el) => {
+                    blockCardRefs.current[idx] = el;
+                  }}
                   draggable={!disabled}
                   onDragStart={(e) => {
                     if (disabled) return;
@@ -1192,16 +1228,21 @@ export function FieldRenderer({
                     setDragOverIdx(null);
                   }}
                   className={`rounded-lg transition ${
-                    dragOverIdx === idx && dragIdx !== idx
-                      ? 'ring-2 ring-primary/40'
-                      : ''
+                    isActiveBlock
+                      ? 'ring-2 ring-primary/60'
+                      : dragOverIdx === idx && dragIdx !== idx
+                        ? 'ring-2 ring-primary/40'
+                        : ''
                   } ${dragIdx === idx ? 'opacity-60' : ''}`}
                 >
                   <Card
                     size="small"
                     styles={isCollapsed ? { body: { display: 'none' } } : undefined}
                     title={
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div
+                        className="flex min-w-0 cursor-pointer items-center gap-2"
+                        onClick={() => onFocusBlock?.(field.name, idx, true)}
+                      >
                         {!disabled && (
                           <HolderOutlined className="cursor-grab opacity-50 active:cursor-grabbing" />
                         )}
@@ -1212,12 +1253,14 @@ export function FieldRenderer({
                           icon={
                             isCollapsed ? <RightOutlined /> : <DownOutlined />
                           }
-                          onClick={() =>
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setCollapsedBlocks((prev) => ({
                               ...prev,
                               [idx]: !prev[idx],
-                            }))
-                          }
+                            }));
+                            onFocusBlock?.(field.name, idx, true);
+                          }}
                         />
                         <Tag color="processing" className="m-0">
                           {def?.label ?? blockType}
@@ -1228,47 +1271,62 @@ export function FieldRenderer({
                       </div>
                     }
                     extra={
-                      !disabled && (
-                        <Space size={2}>
-                          <Tooltip title="Move up">
+                      <Space size={2}>
+                        {onFocusBlock && (
+                          <Tooltip title="Locate in Live Preview">
                             <Button
                               size="small"
-                              type="text"
-                              icon={<ArrowUpOutlined />}
-                              disabled={idx === 0}
-                              onClick={() => moveBlock(idx, idx - 1)}
-                            />
-                          </Tooltip>
-                          <Tooltip title="Move down">
-                            <Button
-                              size="small"
-                              type="text"
-                              icon={<ArrowDownOutlined />}
-                              disabled={idx === items.length - 1}
-                              onClick={() => moveBlock(idx, idx + 1)}
-                            />
-                          </Tooltip>
-                          <Tooltip title="Duplicate block">
-                            <Button
-                              size="small"
-                              type="text"
-                              icon={<CopyOutlined />}
-                              onClick={() => duplicateBlock(idx)}
-                            />
-                          </Tooltip>
-                          <Tooltip title="Remove block">
-                            <Button
-                              size="small"
-                              type="text"
-                              danger
-                              icon={<DeleteOutlined />}
+                              type={isActiveBlock ? 'primary' : 'text'}
+                              icon={<AimOutlined />}
+                              aria-label="Locate in Live Preview"
                               onClick={() =>
-                                onChange(items.filter((_, i) => i !== idx))
+                                onFocusBlock(field.name, idx, true)
                               }
                             />
                           </Tooltip>
-                        </Space>
-                      )
+                        )}
+                        {!disabled && (
+                          <>
+                            <Tooltip title="Move up">
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<ArrowUpOutlined />}
+                                disabled={idx === 0}
+                                onClick={() => moveBlock(idx, idx - 1)}
+                              />
+                            </Tooltip>
+                            <Tooltip title="Move down">
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<ArrowDownOutlined />}
+                                disabled={idx === items.length - 1}
+                                onClick={() => moveBlock(idx, idx + 1)}
+                              />
+                            </Tooltip>
+                            <Tooltip title="Duplicate block">
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<CopyOutlined />}
+                                onClick={() => duplicateBlock(idx)}
+                              />
+                            </Tooltip>
+                            <Tooltip title="Remove block">
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined />}
+                                onClick={() =>
+                                  onChange(items.filter((_, i) => i !== idx))
+                                }
+                              />
+                            </Tooltip>
+                          </>
+                        )}
+                      </Space>
                     }
                   >
                     <div className="space-y-4">
@@ -1320,8 +1378,10 @@ export function FieldRenderer({
                           key={block.type}
                           type="button"
                           onClick={() => {
+                            const nextIdx = items.length;
                             onChange([...items, { blockType: block.type }]);
                             setBlockPickerOpen(false);
+                            onFocusBlock?.(field.name, nextIdx, false);
                           }}
                           className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-left transition hover:border-primary hover:shadow-sm"
                         >

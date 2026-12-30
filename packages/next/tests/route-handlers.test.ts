@@ -1,4 +1,10 @@
-import { consoleEmailAdapter, field, type StorageAdapter } from '@rvcms/core';
+import {
+  aiAssistantPlugin,
+  consoleEmailAdapter,
+  definePlugin,
+  field,
+  type StorageAdapter,
+} from '@rvcms/core';
 import { sqliteAdapter } from '@rvcms/db-sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLocalCMS, resetLocalCMS } from '../src/local.js';
@@ -1443,6 +1449,262 @@ describe('@rvcms/next Local API & REST route handlers', () => {
     expect(await resetRes.json()).toEqual({
       activeTheme: 'dark',
       customization: {},
+    });
+  });
+
+  it('mounts custom plugin routes with auth, admin, CSRF, and 404 handling', async () => {
+    const getCMS = createLocalCMS(
+      () => ({
+        db: sqliteAdapter({ url: ':memory:' }),
+        plugins: [
+          definePlugin({
+            name: 'demo',
+            version: '1.0.0',
+            routes: [
+              {
+                method: 'GET',
+                path: '/ping',
+                handler: () =>
+                  new Response(JSON.stringify({ ok: true, plugin: 'demo' }), {
+                    headers: { 'Content-Type': 'application/json' },
+                  }),
+              },
+              {
+                method: 'GET',
+                path: '/items/:id',
+                handler: ({ params, cms }) =>
+                  new Response(
+                    JSON.stringify({
+                      id: params.id,
+                      dialect: cms.db.dialect,
+                    }),
+                    { headers: { 'Content-Type': 'application/json' } },
+                  ),
+              },
+              {
+                method: 'GET',
+                path: '/private',
+                requireAuth: true,
+                handler: ({ req }) =>
+                  new Response(JSON.stringify({ user: req.user?.email }), {
+                    headers: { 'Content-Type': 'application/json' },
+                  }),
+              },
+              {
+                method: 'POST',
+                path: '/admin-action',
+                requireAdmin: true,
+                handler: () =>
+                  new Response(JSON.stringify({ done: true }), {
+                    headers: { 'Content-Type': 'application/json' },
+                  }),
+              },
+            ],
+          }),
+        ],
+      }),
+      { cacheKey },
+    );
+
+    const handlers = createRVCMSRouteHandlers(getCMS);
+
+    // Seed admin and editor accounts via real auth endpoints
+    const adminSetupRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'admin@rvcms.dev',
+          password: 'Password123!',
+          name: 'Admin',
+        }),
+      }),
+      makeCtx('auth/setup'),
+    );
+    expect(adminSetupRes.status).toBe(201);
+    const adminCookie = extractCookiePair(adminSetupRes.headers.get('set-cookie'));
+
+    const createEditorRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          email: 'editor@rvcms.dev',
+          password: 'Password123!',
+          name: 'Editor',
+          role: 'editor',
+        }),
+      }),
+      makeCtx('users'),
+    );
+    expect(createEditorRes.status).toBe(201);
+
+    const editorLoginRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'editor@rvcms.dev',
+          password: 'Password123!',
+        }),
+      }),
+      makeCtx('auth/login'),
+    );
+    expect(editorLoginRes.status).toBe(200);
+    const editorCookie = extractCookiePair(editorLoginRes.headers.get('set-cookie'));
+
+    // Public route
+    const pingRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/demo/ping'),
+      makeCtx('plugins/demo/ping'),
+    );
+    expect(pingRes.status).toBe(200);
+    expect(await pingRes.json()).toEqual({ ok: true, plugin: 'demo' });
+
+    // Param route
+    const itemRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/demo/items/xyz-42'),
+      makeCtx('plugins/demo/items/xyz-42'),
+    );
+    expect(itemRes.status).toBe(200);
+    expect(await itemRes.json()).toEqual({ id: 'xyz-42', dialect: 'sqlite' });
+
+    // requireAuth route
+    const unauthRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/demo/private'),
+      makeCtx('plugins/demo/private'),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const authRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/demo/private', {
+        headers: { cookie: editorCookie },
+      }),
+      makeCtx('plugins/demo/private'),
+    );
+    expect(authRes.status).toBe(200);
+    expect(await authRes.json()).toEqual({ user: 'editor@rvcms.dev' });
+
+    // requireAdmin route
+    const forbiddenRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/plugins/demo/admin-action', {
+        method: 'POST',
+        headers: { cookie: editorCookie },
+      }),
+      makeCtx('plugins/demo/admin-action'),
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    const adminRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/plugins/demo/admin-action', {
+        method: 'POST',
+        headers: { cookie: adminCookie },
+      }),
+      makeCtx('plugins/demo/admin-action'),
+    );
+    expect(adminRes.status).toBe(200);
+    expect(await adminRes.json()).toEqual({ done: true });
+
+    // CSRF protection on cross-origin mutating cookie request
+    const csrfRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/plugins/demo/admin-action', {
+        method: 'POST',
+        headers: {
+          cookie: adminCookie,
+          origin: 'https://evil.example',
+        },
+      }),
+      makeCtx('plugins/demo/admin-action'),
+    );
+    expect(csrfRes.status).toBe(403);
+
+    // Unknown plugin / route -> 404
+    const missingPluginRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/unknown/ping'),
+      makeCtx('plugins/unknown/ping'),
+    );
+    expect(missingPluginRes.status).toBe(404);
+
+    const missingSubRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/demo/nope'),
+      makeCtx('plugins/demo/nope'),
+    );
+    expect(missingSubRes.status).toBe(404);
+  });
+
+  it('mounts aiAssistantPlugin routes with auth and returns generated SEO metadata', async () => {
+    const getCMS = createLocalCMS(
+      () => ({
+        db: sqliteAdapter({ url: ':memory:' }),
+        plugins: [
+          aiAssistantPlugin({
+            provider: 'custom',
+            model: 'test-ai',
+            complete: async () =>
+              JSON.stringify({
+                metaTitle: 'AI Generated Title',
+                metaDescription: 'AI generated summary description.',
+              }),
+          }),
+        ],
+      }),
+      { cacheKey },
+    );
+
+    const handlers = createRVCMSRouteHandlers(getCMS);
+    const setupRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'ai-admin@rvcms.dev',
+          password: 'Password123!',
+          name: 'Admin',
+        }),
+      }),
+      makeCtx('auth/setup'),
+    );
+    const cookie = extractCookiePair(setupRes.headers.get('set-cookie'));
+
+    const unauthStatus = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/ai-assistant/status'),
+      makeCtx('plugins/ai-assistant/status'),
+    );
+    expect(unauthStatus.status).toBe(401);
+
+    const statusRes = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/plugins/ai-assistant/status', {
+        headers: { cookie },
+      }),
+      makeCtx('plugins/ai-assistant/status'),
+    );
+    expect(statusRes.status).toBe(200);
+    expect(await statusRes.json()).toEqual({
+      configured: true,
+      provider: 'custom',
+      model: 'test-ai',
+    });
+
+    const seoRes = await handlers.POST(
+      new Request(
+        'http://localhost:3000/api/cms/plugins/ai-assistant/generate-seo',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify({
+            title: 'Headless CMS Guide',
+            content: 'Everything about rvcms plugins.',
+          }),
+        },
+      ),
+      makeCtx('plugins/ai-assistant/generate-seo'),
+    );
+    expect(seoRes.status).toBe(200);
+    expect(await seoRes.json()).toEqual({
+      metaTitle: 'AI Generated Title',
+      metaDescription: 'AI generated summary description.',
+      provider: 'custom',
+      model: 'test-ai',
     });
   });
 });

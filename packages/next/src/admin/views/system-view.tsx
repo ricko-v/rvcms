@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ApiOutlined,
   CheckCircleOutlined,
   CloudServerOutlined,
   DatabaseOutlined,
@@ -12,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import type {
   RestoreBackupResult,
+  RVCMSPluginSummary,
   SystemDiagnosticsSummary,
 } from '@rvcms/core';
 import {
@@ -328,6 +330,96 @@ export function SystemView({
               />
             </Card>
           </div>
+
+          <Card
+            size="small"
+            className="border-border"
+            title={
+              <span className="inline-flex items-center gap-2">
+                <ApiOutlined />
+                <span>Installed Plugins</span>
+                <Tag className="m-0 font-mono">
+                  {(diag.plugins ?? []).length}
+                </Tag>
+              </span>
+            }
+          >
+            {(diag.plugins ?? []).length === 0 ? (
+              <Typography.Text type="secondary" className="text-xs">
+                No plugins registered. Add built-in or custom plugins via{' '}
+                <code>plugins: [seoFieldsPlugin(), readingTimePlugin()]</code>{' '}
+                in <code>defineConfig()</code>.
+              </Typography.Text>
+            ) : (
+              <Table<RVCMSPluginSummary>
+                rowKey="name"
+                size="small"
+                pagination={false}
+                dataSource={diag.plugins ?? []}
+                columns={[
+                  {
+                    title: 'Plugin',
+                    dataIndex: 'name',
+                    width: 220,
+                    render: (name: string, rec) => (
+                      <Space size={6} wrap>
+                        <span className="font-mono text-xs font-semibold">
+                          {name}
+                        </span>
+                        {rec.version && (
+                          <Tag color="blue" className="m-0 font-mono text-[11px]">
+                            v{rec.version}
+                          </Tag>
+                        )}
+                      </Space>
+                    ),
+                  },
+                  {
+                    title: 'Description',
+                    dataIndex: 'description',
+                    render: (desc?: string) => (
+                      <span className="text-xs opacity-80">
+                        {desc || '—'}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Mounted API Routes',
+                    dataIndex: 'routes',
+                    width: 320,
+                    render: (
+                      routes: RVCMSPluginSummary['routes'],
+                      rec,
+                    ) =>
+                      routes.length === 0 ? (
+                        <Typography.Text type="secondary" className="text-xs">
+                          Schema / Lifecycle only
+                        </Typography.Text>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {routes.map((r, idx) => (
+                            <Tag
+                              key={`${r.method}:${r.path}:${idx}`}
+                              className="m-0 font-mono text-[11px]"
+                              color={
+                                r.requireAdmin
+                                  ? 'red'
+                                  : r.requireAuth
+                                    ? 'gold'
+                                    : 'green'
+                              }
+                            >
+                              {r.method} /api/cms/plugins/{rec.name}
+                              {r.path === '/' ? '' : r.path}
+                            </Tag>
+                          ))}
+                        </div>
+                      ),
+                  },
+                ]}
+              />
+            )}
+          </Card>
 
           <Card
             size="small"

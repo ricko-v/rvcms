@@ -38,12 +38,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <head>
         <meta name="color-scheme" content="light dark" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var s=localStorage.getItem('rvcms-site-scheme');if(s==='light'||s==='dark'){var m=document.querySelector('meta[name=\"color-scheme\"]');if(m)m.content=s;}}catch(e){}",
-          }}
-        />
       </head>
       <body className="font-sans antialiased">{children}</body>
     </html>

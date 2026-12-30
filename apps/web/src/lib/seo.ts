@@ -72,6 +72,7 @@ export function buildPageMetadata(input: {
   badge?: string;
   imageUrl?: string | null;
   faviconUrl?: string | null;
+  noIndex?: boolean;
   type?: 'website' | 'article';
 }): Metadata {
   const canonicalUrl = absolutizeUrl(input.path);
@@ -89,6 +90,7 @@ export function buildPageMetadata(input: {
   return {
     title: input.title,
     description: input.description,
+    ...(input.noIndex ? { robots: { index: false, follow: false } } : {}),
     ...(input.faviconUrl?.trim()
       ? { icons: { icon: absolutizeUrl(input.faviconUrl.trim()) } }
       : {}),
