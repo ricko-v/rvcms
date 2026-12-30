@@ -2,6 +2,15 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.2.1] - 2026-12-30
+
+### Changed
+- **12 Standard Page Sections in `landing` Template (`create-rvcms@0.2.1`)**: Expanded `src/cms/rvcms.config.ts` and `src/components/landing-blocks.tsx` from 4 starter blocks (`hero`, `features`, `faq`, `cta`) to all 12 standard blocks matching `apps/web` and Schema Studio (`hero`, `features`, `stats`, `split`, `testimonials`, `richtext`, `pricing`, `posts`, `gallery`, `faq`, `form`, `cta`), with `previewPath: '/posts/:slug'` on `posts` and `headerCtaLabel`/`headerCtaUrl`/`footerText` in `site_settings`.
+- **Editorial Studio Typography & Pure-CSS Design System (`create-rvcms@0.2.1`)**: Loaded `Instrument_Serif`, `Plus_Jakarta_Sans`, and `JetBrains_Mono` via `next/font/google` in generated `src/app/layout.tsx` (default `#f6f1e9` warm paper canvas) and upgraded `src/app/globals.css` with a Tailwind-free pure-CSS design system matching `apps/web` (`localhost:3000`): sticky translucent header, editorial footer, dot-matrix hero aura, dark obsidian pricing/CTA highlights, rotating `<details>` FAQ accordion (`::details-content`), and deferred `:user-invalid` form validation.
+
+### Added
+- **Gallery Lightbox & Dynamic Form Embed (`create-rvcms@0.2.1`)**: Added `src/components/gallery-lightbox.tsx` (native `<dialog closedby="any">` with Safari backdrop fallback and keyboard navigation), `src/components/dynamic-form-embed.tsx` (honeypot protection, `useId()` accessibility, and `autocomplete` hints), and `src/app/posts/[slug]/page.tsx` (full TipTap rich text renderer + `readingTimeMinutes`) to the `landing` template.
+
 ## [0.2.0] - 2026-12-30
 
 ### Security

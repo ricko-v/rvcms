@@ -77,13 +77,33 @@ describe('create-rvcms', () => {
     expect(draftEnable).toContain('sanitizeRelativeRedirect');
 
     expect(existsSync(join(target, 'src/components/landing-blocks.tsx'))).toBe(true);
+    expect(existsSync(join(target, 'src/components/gallery-lightbox.tsx'))).toBe(true);
+    expect(existsSync(join(target, 'src/components/dynamic-form-embed.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/[slug]/page.tsx'))).toBe(true);
+    expect(existsSync(join(target, 'src/app/posts/[slug]/page.tsx'))).toBe(true);
 
     const layout = await readFile(join(target, 'src/app/layout.tsx'), 'utf8');
+    expect(layout).toContain('Instrument_Serif');
+    expect(layout).toContain('Plus_Jakarta_Sans');
+    expect(layout).toContain('JetBrains_Mono');
     expect(layout).toContain("'--accent': accent");
     expect(layout).toContain("'--bg': bg");
     expect(layout).toContain("getGlobal('site_settings'");
     expect(layout).toContain('VisualEditingBridge');
+
+    const globalsCss = await readFile(join(target, 'src/app/globals.css'), 'utf8');
+    expect(globalsCss).toContain('.rv-hero');
+    expect(globalsCss).toContain('.rv-cta-banner');
+    expect(globalsCss).toContain('.rv-pricing-featured');
+    expect(globalsCss).toContain('.rv-faq-details');
+    expect(globalsCss).toContain(':user-invalid');
+
+    const lightbox = await readFile(
+      join(target, 'src/components/gallery-lightbox.tsx'),
+      'utf8',
+    );
+    expect(lightbox).toContain("closedby: 'any'");
+    expect(lightbox).toContain('HTMLDialogElement.prototype');
 
     const landingBlocks = await readFile(
       join(target, 'src/components/landing-blocks.tsx'),
@@ -92,6 +112,24 @@ describe('create-rvcms', () => {
     expect(landingBlocks).toContain('rvcmsBlockProps');
 
     const landingCfg = await readFile(join(target, 'src/cms/rvcms.config.ts'), 'utf8');
+    const expectedBlocks = [
+      'hero',
+      'features',
+      'stats',
+      'split',
+      'testimonials',
+      'richtext',
+      'pricing',
+      'posts',
+      'gallery',
+      'faq',
+      'form',
+      'cta',
+    ];
+    for (const blockType of expectedBlocks) {
+      expect(landingCfg).toContain(`type: '${blockType}'`);
+      expect(landingBlocks).toContain(`case '${blockType}':`);
+    }
     expect(landingCfg).toContain("field.text('accentColor'");
     expect(landingCfg).toContain("field.text('backgroundColor'");
     expect(landingCfg).toContain('seoFieldsPlugin()');
