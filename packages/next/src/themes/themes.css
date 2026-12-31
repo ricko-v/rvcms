@@ -51,6 +51,31 @@
   outline-offset: 2px;
 }
 
+/* Color mode enforcement */
+.rv-theme-root[data-rv-color-mode="dark"] {
+  color-scheme: dark;
+}
+
+.rv-theme-root[data-rv-color-mode="light"] {
+  color-scheme: light;
+}
+
+.rv-theme-root[data-rv-color-mode="auto"] {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .rv-theme-root[data-rv-color-mode="auto"] {
+    --rv-canvas: var(--rv-dark-canvas, #11100e) !important;
+    --rv-surface: var(--rv-dark-surface, #1a1815) !important;
+    --rv-surface-alt: var(--rv-dark-surface-alt, #24211c) !important;
+    --rv-ink: var(--rv-dark-ink, #f5f1ea) !important;
+    --rv-muted: var(--rv-dark-muted, #b8b1a6) !important;
+    --rv-subtle: var(--rv-dark-subtle, #8c857b) !important;
+    --rv-border: var(--rv-dark-border, #2f2b25) !important;
+  }
+}
+
 /* Font pairings */
 .rv-theme-root[data-rv-font="editorial"] {
   --rv-display-font: var(--rv-font-serif);
@@ -2201,6 +2226,11 @@
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: 1.1fr 1fr;
+  }
+  .rv-theme-root[data-rv-section-layout="editorial-rows"] .rv-posts-grid .rv-post-card:first-child .rv-post-cover {
+    aspect-ratio: auto;
+    height: 18rem;
+    max-height: 20rem;
   }
 }
 

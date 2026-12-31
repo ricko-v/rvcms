@@ -1,8 +1,10 @@
-import type { ResolvedSiteTheme, RVCMS } from '@rvcms/core';
+import { getSiteThemeDarkTokens, type ResolvedSiteTheme, type RVCMS } from '@rvcms/core';
 import type { CSSProperties } from 'react';
 import { extractCredentials } from '../api/cookies.js';
 
 export const SITE_THEME_PREVIEW_QUERY_PARAM = 'rvcms_theme';
+export const SITE_THEME_DRAFT_QUERY_PARAM = 'rvcms_theme_draft';
+const MAX_DRAFT_THEME_PARAM_LEN = 4096;
 
 export function safeThemeHref(raw: unknown): string {
   if (typeof raw !== 'string') return '#';
@@ -58,6 +60,35 @@ export function extractPreviewThemeParam(
   }
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+export function extractDraftThemeParam(
+  searchParams?:
+    | URLSearchParams
+    | Record<string, string | string[] | undefined>
+    | null,
+): Record<string, unknown> | undefined {
+  if (!searchParams) return undefined;
+  let value: string | undefined;
+  if (searchParams instanceof URLSearchParams) {
+    value = searchParams.get(SITE_THEME_DRAFT_QUERY_PARAM) ?? undefined;
+  } else {
+    const raw = searchParams[SITE_THEME_DRAFT_QUERY_PARAM];
+    value = Array.isArray(raw) ? raw[0] : raw;
+  }
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.length > MAX_DRAFT_THEME_PARAM_LEN) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface ResolveSiteThemeForRequestOptions {
@@ -123,7 +154,19 @@ export async function resolveSiteThemeForRequest(
         reqCtx.user &&
         (reqCtx.user.role === 'admin' || reqCtx.user.role === 'editor')
       ) {
-        return cms.getResolvedSiteTheme(requestedPreview, { isPreview: true });
+        let draftCustomization = extractDraftThemeParam(options?.searchParams);
+        if (!draftCustomization && options?.request) {
+          try {
+            const url = new URL(options.request.url);
+            draftCustomization = extractDraftThemeParam(url.searchParams);
+          } catch {
+            draftCustomization = undefined;
+          }
+        }
+        return cms.getResolvedSiteTheme(requestedPreview, {
+          isPreview: true,
+          ...(draftCustomization ? { draftCustomization } : {}),
+        });
       }
     }
   }
@@ -169,7 +212,17 @@ export function getThemeHtmlProps(theme: ResolvedSiteTheme): ThemeHtmlProps {
     effectiveMaxWidth = READING_WIDTH_MAP[theme.customValues.readingWidth]!;
   }
 
+  const darkTokens =
+    theme.layout.colorMode === 'auto' ? getSiteThemeDarkTokens(theme) : null;
+  const colorScheme =
+    theme.layout.colorMode === 'dark'
+      ? 'dark'
+      : theme.layout.colorMode === 'light'
+        ? 'light'
+        : 'light dark';
+
   const style = {
+    colorScheme,
     '--rv-canvas': theme.tokens.canvas,
     '--rv-surface': theme.tokens.surface,
     '--rv-surface-alt': theme.tokens.surfaceAlt,
@@ -181,6 +234,17 @@ export function getThemeHtmlProps(theme: ResolvedSiteTheme): ThemeHtmlProps {
     '--rv-accent-ink': theme.tokens.accentInk,
     '--rv-radius': `${theme.tokens.radius}px`,
     '--rv-max-width': `${effectiveMaxWidth}px`,
+    ...(darkTokens
+      ? {
+          '--rv-dark-canvas': darkTokens.canvas,
+          '--rv-dark-surface': darkTokens.surface,
+          '--rv-dark-surface-alt': darkTokens.surfaceAlt,
+          '--rv-dark-ink': darkTokens.ink,
+          '--rv-dark-muted': darkTokens.muted,
+          '--rv-dark-subtle': darkTokens.subtle,
+          '--rv-dark-border': darkTokens.border,
+        }
+      : {}),
     // Backwards-compatible aliases
     '--bg': theme.tokens.canvas,
     '--site-bg': theme.tokens.canvas,

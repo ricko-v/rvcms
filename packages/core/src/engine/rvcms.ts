@@ -1384,7 +1384,7 @@ export class RVCMS {
 
   async getResolvedSiteTheme(
     overrideThemeId?: string,
-    options?: { isPreview?: boolean },
+    options?: { isPreview?: boolean; draftCustomization?: unknown },
   ): Promise<ResolvedSiteTheme> {
     const state = await this.getSiteThemeState();
     const validOverride =
@@ -1396,9 +1396,37 @@ export class RVCMS {
       this.config.siteThemeMap.get(targetId) ??
       this.config.siteThemeMap.get(this.config.defaultSiteTheme) ??
       this.config.siteThemes[0]!;
+
+    let effectiveCustomization: SiteThemeCustomization =
+      state.customizationsByTheme[themeDef.id] ?? {};
+    const allowDraft = options?.draftCustomization !== undefined && options.isPreview !== false;
+    if (allowDraft) {
+      const draftClean = sanitizeSiteThemeCustomization(
+        options.draftCustomization,
+        themeDef,
+        false,
+      );
+      const merged: SiteThemeCustomization = {
+        ...effectiveCustomization,
+        ...draftClean,
+      };
+      if (effectiveCustomization.customSettings || draftClean.customSettings) {
+        merged.customSettings = {
+          ...(effectiveCustomization.customSettings ?? {}),
+          ...(draftClean.customSettings ?? {}),
+        };
+      }
+      for (const key of Object.keys(merged) as Array<keyof SiteThemeCustomization>) {
+        if (merged[key] === null || merged[key] === undefined) {
+          delete merged[key];
+        }
+      }
+      effectiveCustomization = merged;
+    }
+
     return resolveSiteTheme(
       themeDef,
-      state.customizationsByTheme[themeDef.id] ?? {},
+      effectiveCustomization,
       validOverride ? (options?.isPreview ?? true) : false,
     );
   }

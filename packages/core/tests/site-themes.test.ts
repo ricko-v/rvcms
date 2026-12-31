@@ -8,6 +8,7 @@ import {
   generateOpenApiSpec,
   MemoryDatabaseAdapter,
   resolveConfig,
+  resolveSiteTheme,
   ValidationError,
 } from '../src/index.js';
 
@@ -288,5 +289,36 @@ describe('site themes (@rvcms/core)', () => {
     const paths = spec.paths as Record<string, unknown>;
     expect(paths['/site-themes']).toBeDefined();
     expect(paths['/site-themes/import']).toBeDefined();
+  });
+
+  it('adapts neutral surface tokens when colorMode overrides a theme polarity', () => {
+    const swiss = DEFAULT_SITE_THEMES.find((t) => t.id === 'swiss-studio')!;
+    const darkFromLight = resolveSiteTheme(swiss, {
+      colorMode: 'dark',
+      canvas: '#FFFBF2',
+      surface: '#FEF3C7',
+      accent: '#C2185B',
+    });
+    expect(darkFromLight.layout.colorMode).toBe('dark');
+    expect(darkFromLight.tokens.canvas).toBe('#0c0c0e');
+    expect(darkFromLight.tokens.surface).toBe('#161619');
+    expect(darkFromLight.tokens.ink).toBe('#f5f5f5');
+    expect(darkFromLight.tokens.accent).toBe('#C2185B');
+
+    const explicitDarkCanvas = resolveSiteTheme(swiss, {
+      colorMode: 'dark',
+      canvas: '#120b1f',
+    });
+    expect(explicitDarkCanvas.tokens.canvas).toBe('#120b1f');
+
+    const obsidian = DEFAULT_SITE_THEMES.find((t) => t.id === 'saas-obsidian')!;
+    const lightFromDark = resolveSiteTheme(obsidian, {
+      colorMode: 'light',
+      canvas: '#090b10',
+    });
+    expect(lightFromDark.layout.colorMode).toBe('light');
+    expect(lightFromDark.tokens.canvas).toBe('#f8fafc');
+    expect(lightFromDark.tokens.surface).toBe('#ffffff');
+    expect(lightFromDark.tokens.ink).toBe('#0f172a');
   });
 });

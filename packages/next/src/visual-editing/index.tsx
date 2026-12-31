@@ -13,6 +13,7 @@ export {
   rvcmsBlockProps,
   VISUAL_EDITING_QUERY_PARAM,
   type RVCMSBlockDataAttributes,
+  type RVCMSThemePreviewPayload,
   type RVCMSVisualEditingMessage,
 } from './protocol.js';
 
@@ -88,6 +89,57 @@ export function VisualEditingBridge({
 
   const activeElRef = useRef<HTMLElement | null>(null);
   const hoveredElRef = useRef<HTMLElement | null>(null);
+
+  // Live theme preview token sync (independent of rvcms_visual=1 so browsing stays enabled)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.self === window.top) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('rvcms_theme')) return;
+
+    const origin = window.location.origin;
+    const handleThemeMessage = (event: MessageEvent) => {
+      if (event.origin !== origin) return;
+      if (!isVisualEditingMessage(event.data)) return;
+      if (event.data.type !== 'rvcms:theme-preview') return;
+
+      const payload = event.data.payload;
+      const roots = document.querySelectorAll<HTMLElement>('[data-rvcms-theme]');
+      roots.forEach((el) => {
+        el.setAttribute('data-rv-color-mode', payload.colorMode);
+        el.setAttribute('data-rv-font', payload.fontPairing);
+        el.setAttribute('data-font-pairing', payload.fontPairing);
+        el.setAttribute('data-rv-header', payload.headerStyle);
+        el.setAttribute('data-rv-hero', payload.heroStyle);
+        el.setAttribute('data-rv-card', payload.cardStyle);
+        el.setAttribute('data-rv-section-layout', payload.sectionLayout);
+
+        if (payload.uppercaseButtons === true) {
+          el.setAttribute('data-rv-uppercase-cta', 'true');
+        } else if (payload.uppercaseButtons === false) {
+          el.removeAttribute('data-rv-uppercase-cta');
+        }
+
+        if (payload.gridOverlay === true) {
+          el.setAttribute('data-rv-grid-overlay', 'true');
+        } else if (payload.gridOverlay === false) {
+          el.removeAttribute('data-rv-grid-overlay');
+        }
+
+        el.style.colorScheme = payload.colorScheme;
+        for (const [varName, varVal] of Object.entries(payload.cssVars)) {
+          el.style.setProperty(varName, varVal);
+        }
+      });
+    };
+
+    window.addEventListener('message', handleThemeMessage);
+    window.parent.postMessage({ type: 'rvcms:theme-preview-ready' }, origin);
+
+    return () => {
+      window.removeEventListener('message', handleThemeMessage);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

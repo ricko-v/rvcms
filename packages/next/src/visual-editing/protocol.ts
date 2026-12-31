@@ -1,5 +1,31 @@
 export const VISUAL_EDITING_QUERY_PARAM = 'rvcms_visual';
 
+export interface RVCMSThemePreviewPayload {
+  themeId: string;
+  colorMode: 'light' | 'dark' | 'auto';
+  colorScheme: 'light' | 'dark' | 'light dark';
+  fontPairing: 'editorial' | 'modern' | 'technical' | 'classic';
+  headerStyle: 'sticky' | 'floating' | 'centered' | 'minimal' | 'swiss-bar';
+  heroStyle:
+    | 'editorial-grid'
+    | 'spotlight-dark'
+    | 'split-showcase'
+    | 'bold-brutalist'
+    | 'clean-centered'
+    | 'minimal-prose';
+  cardStyle: 'elevated' | 'glass' | 'sharp' | 'bordered' | 'minimal';
+  sectionLayout:
+    | 'classic-grid'
+    | 'bento'
+    | 'editorial-rows'
+    | 'swiss-grid'
+    | 'corporate-split'
+    | 'single-column';
+  cssVars: Record<string, string>;
+  uppercaseButtons?: boolean;
+  gridOverlay?: boolean;
+}
+
 export type RVCMSVisualEditingMessage =
   | { type: 'rvcms:preview-ready' }
   | { type: 'rvcms:select-block'; field: string; index: number }
@@ -10,7 +36,145 @@ export type RVCMSVisualEditingMessage =
       scroll?: boolean;
     }
   | { type: 'rvcms:clear-highlight' }
-  | { type: 'rvcms:set-mode'; interactive: boolean };
+  | { type: 'rvcms:set-mode'; interactive: boolean }
+  | { type: 'rvcms:theme-preview-ready' }
+  | { type: 'rvcms:theme-preview'; payload: RVCMSThemePreviewPayload };
+
+const ALLOWED_THEME_COLOR_MODES = new Set(['light', 'dark', 'auto']);
+const ALLOWED_THEME_COLOR_SCHEMES = new Set(['light', 'dark', 'light dark']);
+const ALLOWED_THEME_FONT_PAIRINGS = new Set([
+  'editorial',
+  'modern',
+  'technical',
+  'classic',
+]);
+const ALLOWED_THEME_HEADER_STYLES = new Set([
+  'sticky',
+  'floating',
+  'centered',
+  'minimal',
+  'swiss-bar',
+]);
+const ALLOWED_THEME_HERO_STYLES = new Set([
+  'editorial-grid',
+  'spotlight-dark',
+  'split-showcase',
+  'bold-brutalist',
+  'clean-centered',
+  'minimal-prose',
+]);
+const ALLOWED_THEME_CARD_STYLES = new Set([
+  'elevated',
+  'glass',
+  'sharp',
+  'bordered',
+  'minimal',
+]);
+const ALLOWED_THEME_SECTION_LAYOUTS = new Set([
+  'classic-grid',
+  'bento',
+  'editorial-rows',
+  'swiss-grid',
+  'corporate-split',
+  'single-column',
+]);
+const ALLOWED_THEME_CSS_VARS = new Set([
+  '--rv-canvas',
+  '--rv-surface',
+  '--rv-surface-alt',
+  '--rv-ink',
+  '--rv-muted',
+  '--rv-subtle',
+  '--rv-border',
+  '--rv-accent',
+  '--rv-accent-ink',
+  '--rv-radius',
+  '--rv-max-width',
+  '--rv-dark-canvas',
+  '--rv-dark-surface',
+  '--rv-dark-surface-alt',
+  '--rv-dark-ink',
+  '--rv-dark-muted',
+  '--rv-dark-subtle',
+  '--rv-dark-border',
+  '--bg',
+  '--site-bg',
+  '--accent',
+  '--site-accent',
+]);
+const THEME_HEX_VALUE_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const THEME_PX_VALUE_RE = /^\d{1,4}px$/;
+
+function isValidThemePreviewPayload(
+  value: unknown,
+): value is RVCMSThemePreviewPayload {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const p = value as Record<string, unknown>;
+  if (typeof p.themeId !== 'string' || !p.themeId.trim() || p.themeId.length > 64) {
+    return false;
+  }
+  if (typeof p.colorMode !== 'string' || !ALLOWED_THEME_COLOR_MODES.has(p.colorMode)) {
+    return false;
+  }
+  if (
+    typeof p.colorScheme !== 'string' ||
+    !ALLOWED_THEME_COLOR_SCHEMES.has(p.colorScheme)
+  ) {
+    return false;
+  }
+  if (
+    typeof p.fontPairing !== 'string' ||
+    !ALLOWED_THEME_FONT_PAIRINGS.has(p.fontPairing)
+  ) {
+    return false;
+  }
+  if (
+    typeof p.headerStyle !== 'string' ||
+    !ALLOWED_THEME_HEADER_STYLES.has(p.headerStyle)
+  ) {
+    return false;
+  }
+  if (typeof p.heroStyle !== 'string' || !ALLOWED_THEME_HERO_STYLES.has(p.heroStyle)) {
+    return false;
+  }
+  if (typeof p.cardStyle !== 'string' || !ALLOWED_THEME_CARD_STYLES.has(p.cardStyle)) {
+    return false;
+  }
+  if (
+    typeof p.sectionLayout !== 'string' ||
+    !ALLOWED_THEME_SECTION_LAYOUTS.has(p.sectionLayout)
+  ) {
+    return false;
+  }
+  if (
+    p.uppercaseButtons !== undefined &&
+    typeof p.uppercaseButtons !== 'boolean'
+  ) {
+    return false;
+  }
+  if (p.gridOverlay !== undefined && typeof p.gridOverlay !== 'boolean') {
+    return false;
+  }
+  if (!p.cssVars || typeof p.cssVars !== 'object' || Array.isArray(p.cssVars)) {
+    return false;
+  }
+  const vars = p.cssVars as Record<string, unknown>;
+  for (const key of Object.keys(vars)) {
+    if (!ALLOWED_THEME_CSS_VARS.has(key)) {
+      return false;
+    }
+    const val = vars[key];
+    if (
+      typeof val !== 'string' ||
+      (!THEME_HEX_VALUE_RE.test(val) && !THEME_PX_VALUE_RE.test(val))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function isNonNegativeInt(value: unknown): value is number {
   return (
@@ -30,7 +194,10 @@ export function isVisualEditingMessage(
   switch (msg.type) {
     case 'rvcms:preview-ready':
     case 'rvcms:clear-highlight':
+    case 'rvcms:theme-preview-ready':
       return true;
+    case 'rvcms:theme-preview':
+      return isValidThemePreviewPayload(msg.payload);
     case 'rvcms:select-block':
       return (
         typeof msg.field === 'string' &&

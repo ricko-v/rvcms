@@ -15,6 +15,7 @@ import {
   safeThemeHref,
   safeThemeMediaUrl,
 } from '../src/themes/index.js';
+import { isVisualEditingMessage } from '../src/visual-editing/protocol.js';
 
 describe('@rvcms/next/themes', () => {
   it('enforces admin/editor-only ?rvcms_theme= preview in resolveSiteThemeForRequest()', async () => {
@@ -325,5 +326,191 @@ describe('@rvcms/next/themes', () => {
     expect(unsafeHtml).not.toContain('rv-avatar-img');
     expect(unsafeHtml).not.toContain('rv-cta-has-bg');
     expect(unsafeHtml).toContain('class="rv-avatar">E</span>');
+  });
+
+  it('emits colorScheme and --rv-dark-* CSS vars when colorMode is overridden', () => {
+    const swiss = DEFAULT_SITE_THEMES.find((t) => t.id === 'swiss-studio')!;
+    const darkSwiss = resolveSiteTheme(swiss, {
+      colorMode: 'dark',
+      canvas: '#FFFBF2',
+      surface: '#FEF3C7',
+    });
+    const darkProps = getThemeHtmlProps(darkSwiss);
+    const darkStyle = darkProps.style as Record<string, string>;
+    expect(darkProps['data-rv-color-mode']).toBe('dark');
+    expect(darkStyle.colorScheme).toBe('dark');
+    expect(darkStyle['--rv-canvas']).toBe('#0c0c0e');
+    expect(darkStyle['--rv-ink']).toBe('#f5f5f5');
+
+    const autoSwiss = resolveSiteTheme(swiss, { colorMode: 'auto' });
+    const autoProps = getThemeHtmlProps(autoSwiss);
+    const autoStyle = autoProps.style as Record<string, string>;
+    expect(autoProps['data-rv-color-mode']).toBe('auto');
+    expect(autoStyle.colorScheme).toBe('light dark');
+    expect(autoStyle['--rv-dark-canvas']).toBe('#0c0c0e');
+    expect(autoStyle['--rv-dark-ink']).toBe('#f5f5f5');
+  });
+
+  it('gates rvcms_theme_draft to admin/editor and validates rvcms:theme-preview messages', async () => {
+    const cms = await createRVCMS({
+      db: new MemoryDatabaseAdapter(),
+    });
+    const admin = await cms.auth.setupFirstAdmin({
+      email: 'draft-admin@rvcms.dev',
+      password: 'Password123!',
+      name: 'Admin',
+    });
+    await cms.auth.createUser({
+      email: 'draft-viewer@rvcms.dev',
+      password: 'Password123!',
+      name: 'Viewer',
+      role: 'viewer',
+    });
+    const viewerSession = await cms.auth.login({
+      email: 'draft-viewer@rvcms.dev',
+      password: 'Password123!',
+    });
+
+    const draftJson = JSON.stringify({
+      accent: '#C2185B',
+      headerStyle: 'floating',
+      sectionLayout: 'bento',
+      colorMode: 'dark',
+    });
+
+    // Admin gets unsaved draft customization without mutating DB
+    const adminDraft = await resolveSiteThemeForRequest(cms, {
+      searchParams: {
+        rvcms_theme: 'swiss-studio',
+        rvcms_theme_draft: draftJson,
+      },
+      cookieHeader: `rvcms_session=${admin.sessionToken}`,
+    });
+    expect(adminDraft.id).toBe('swiss-studio');
+    expect(adminDraft.isPreview).toBe(true);
+    expect(adminDraft.tokens.accent).toBe('#C2185B');
+    expect(adminDraft.layout.headerStyle).toBe('floating');
+    expect(adminDraft.layout.sectionLayout).toBe('bento');
+    expect(adminDraft.layout.colorMode).toBe('dark');
+
+    // DB remains untouched
+    const persisted = await cms.getSiteThemeState();
+    expect(persisted.activeThemeId).toBe('editorial-paper');
+    expect(persisted.customizationsByTheme).toEqual({});
+
+    // Anonymous and viewer cannot apply draft
+    const anonDraft = await resolveSiteThemeForRequest(cms, {
+      searchParams: {
+        rvcms_theme: 'swiss-studio',
+        rvcms_theme_draft: draftJson,
+      },
+    });
+    expect(anonDraft.id).toBe('editorial-paper');
+    expect(anonDraft.isPreview).toBe(false);
+
+    const viewerDraft = await resolveSiteThemeForRequest(cms, {
+      searchParams: {
+        rvcms_theme: 'swiss-studio',
+        rvcms_theme_draft: draftJson,
+      },
+      cookieHeader: `rvcms_session=${viewerSession.sessionToken}`,
+    });
+    expect(viewerDraft.id).toBe('editorial-paper');
+    expect(viewerDraft.isPreview).toBe(false);
+
+    // Oversized & malformed drafts are ignored safely
+    const oversized = await resolveSiteThemeForRequest(cms, {
+      searchParams: {
+        rvcms_theme: 'swiss-studio',
+        rvcms_theme_draft: 'x'.repeat(5000),
+      },
+      cookieHeader: `rvcms_session=${admin.sessionToken}`,
+    });
+    expect(oversized.id).toBe('swiss-studio');
+    expect(oversized.tokens.accent).toBe('#e11d48');
+
+    const malformed = await resolveSiteThemeForRequest(cms, {
+      searchParams: {
+        rvcms_theme: 'swiss-studio',
+        rvcms_theme_draft: '{not-json',
+      },
+      cookieHeader: `rvcms_session=${admin.sessionToken}`,
+    });
+    expect(malformed.id).toBe('swiss-studio');
+    expect(malformed.tokens.accent).toBe('#e11d48');
+
+    // postMessage protocol validator
+    expect(isVisualEditingMessage({ type: 'rvcms:theme-preview-ready' })).toBe(true);
+    expect(
+      isVisualEditingMessage({
+        type: 'rvcms:theme-preview',
+        payload: {
+          themeId: 'swiss-studio',
+          colorMode: 'dark',
+          colorScheme: 'dark',
+          fontPairing: 'modern',
+          headerStyle: 'sticky',
+          heroStyle: 'clean-centered',
+          cardStyle: 'bordered',
+          sectionLayout: 'bento',
+          cssVars: {
+            '--rv-canvas': '#0c0c0e',
+            '--rv-accent': '#C2185B',
+            '--rv-radius': '20px',
+            '--rv-max-width': '1200px',
+          },
+        },
+      }),
+    ).toBe(true);
+
+    // Reject disallowed var name & unsafe CSS values
+    expect(
+      isVisualEditingMessage({
+        type: 'rvcms:theme-preview',
+        payload: {
+          themeId: 'swiss-studio',
+          colorMode: 'dark',
+          colorScheme: 'dark',
+          fontPairing: 'modern',
+          headerStyle: 'sticky',
+          heroStyle: 'clean-centered',
+          cardStyle: 'bordered',
+          sectionLayout: 'bento',
+          cssVars: { '--evil': '#000' },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isVisualEditingMessage({
+        type: 'rvcms:theme-preview',
+        payload: {
+          themeId: 'swiss-studio',
+          colorMode: 'dark',
+          colorScheme: 'dark',
+          fontPairing: 'modern',
+          headerStyle: 'sticky',
+          heroStyle: 'clean-centered',
+          cardStyle: 'bordered',
+          sectionLayout: 'bento',
+          cssVars: { '--rv-canvas': 'url(javascript:alert(1))' },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isVisualEditingMessage({
+        type: 'rvcms:theme-preview',
+        payload: {
+          themeId: 'swiss-studio',
+          colorMode: 'dark',
+          colorScheme: 'dark',
+          fontPairing: 'modern',
+          headerStyle: 'sticky',
+          heroStyle: 'clean-centered',
+          cardStyle: 'bordered',
+          sectionLayout: 'bento',
+          cssVars: { '--rv-canvas': '#fff; background:red' },
+        },
+      }),
+    ).toBe(false);
   });
 });

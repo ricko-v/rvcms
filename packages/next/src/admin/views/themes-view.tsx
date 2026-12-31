@@ -45,6 +45,10 @@ import {
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  isVisualEditingMessage,
+  type RVCMSThemePreviewPayload,
+} from '../../visual-editing/protocol.js';
 import type { RVCMSApiClient, SiteThemesResponse } from '../lib/api-client.js';
 
 export interface ThemesViewProps {
@@ -118,6 +122,290 @@ function extractHex(value: unknown, fallback: string): string {
   return fallback;
 }
 
+type PreviewNeutralSurfaces = {
+  canvas: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
+  ink: string;
+  muted: string;
+  subtle: string;
+};
+
+const WARM_PREVIEW_DARK: PreviewNeutralSurfaces = {
+  canvas: '#11100e',
+  surface: '#1a1815',
+  surfaceAlt: '#24211c',
+  border: '#2f2b25',
+  ink: '#f5f1ea',
+  muted: '#b8b1a6',
+  subtle: '#8c857b',
+};
+
+const SLATE_PREVIEW_DARK: PreviewNeutralSurfaces = {
+  canvas: '#0b1120',
+  surface: '#131c2e',
+  surfaceAlt: '#1b263b',
+  border: '#263348',
+  ink: '#f1f5f9',
+  muted: '#94a3b8',
+  subtle: '#64748b',
+};
+
+const NEUTRAL_PREVIEW_DARK: PreviewNeutralSurfaces = {
+  canvas: '#0c0c0e',
+  surface: '#161619',
+  surfaceAlt: '#202024',
+  border: '#34343a',
+  ink: '#f5f5f5',
+  muted: '#a3a3a8',
+  subtle: '#73737a',
+};
+
+const SAAS_PREVIEW_DARK: PreviewNeutralSurfaces = {
+  canvas: '#090b10',
+  surface: '#111521',
+  surfaceAlt: '#181e2e',
+  border: '#252d40',
+  ink: '#f3f5f9',
+  muted: '#a3aec2',
+  subtle: '#738099',
+};
+
+const PREVIEW_DARK_PALETTES: Record<SiteThemeCategory, PreviewNeutralSurfaces> = {
+  editorial: WARM_PREVIEW_DARK,
+  commerce: WARM_PREVIEW_DARK,
+  blog: WARM_PREVIEW_DARK,
+  corporate: SLATE_PREVIEW_DARK,
+  creative: NEUTRAL_PREVIEW_DARK,
+  saas: SAAS_PREVIEW_DARK,
+  custom: SAAS_PREVIEW_DARK,
+};
+
+const WARM_PREVIEW_LIGHT: PreviewNeutralSurfaces = {
+  canvas: '#f6f1e9',
+  surface: '#fdfaf5',
+  surfaceAlt: '#efe8db',
+  border: '#dfd7c9',
+  ink: '#181512',
+  muted: '#57534e',
+  subtle: '#78716c',
+};
+
+const COOL_PREVIEW_LIGHT: PreviewNeutralSurfaces = {
+  canvas: '#f8fafc',
+  surface: '#ffffff',
+  surfaceAlt: '#f1f5f9',
+  border: '#e2e8f0',
+  ink: '#0f172a',
+  muted: '#475569',
+  subtle: '#64748b',
+};
+
+const PREVIEW_LIGHT_PALETTES: Record<SiteThemeCategory, PreviewNeutralSurfaces> = {
+  editorial: WARM_PREVIEW_LIGHT,
+  commerce: WARM_PREVIEW_LIGHT,
+  blog: WARM_PREVIEW_LIGHT,
+  corporate: COOL_PREVIEW_LIGHT,
+  creative: COOL_PREVIEW_LIGHT,
+  saas: COOL_PREVIEW_LIGHT,
+  custom: COOL_PREVIEW_LIGHT,
+};
+
+const READING_WIDTH_PX: Record<string, number> = {
+  narrow: 640,
+  comfortable: 760,
+  wide: 920,
+};
+
+function hexLuminance(hex: string): number {
+  const clean = hex.trim().replace(/^#/, '');
+  let r: number;
+  let g: number;
+  let b: number;
+  if (clean.length === 3 || clean.length === 4) {
+    r = Number.parseInt(clean[0]! + clean[0]!, 16);
+    g = Number.parseInt(clean[1]! + clean[1]!, 16);
+    b = Number.parseInt(clean[2]! + clean[2]!, 16);
+  } else if (clean.length === 6 || clean.length === 8) {
+    r = Number.parseInt(clean.slice(0, 2), 16);
+    g = Number.parseInt(clean.slice(2, 4), 16);
+    b = Number.parseInt(clean.slice(4, 6), 16);
+  } else {
+    return 0.5;
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return 0.5;
+  }
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function isDarkHex(hex: string): boolean {
+  return hexLuminance(hex) < 0.45;
+}
+
+function resolvePreviewTokens(
+  theme: SiteThemeSummary,
+  customization?: SiteThemeCustomization,
+) {
+  const mode = customization?.colorMode ?? theme.layout.colorMode;
+  let canvas = theme.tokens.canvas;
+  let surface = theme.tokens.surface;
+  let surfaceAlt = theme.tokens.surfaceAlt;
+  let border = theme.tokens.border;
+  let ink = theme.tokens.ink;
+  let muted = theme.tokens.muted;
+  let subtle = theme.tokens.subtle;
+
+  if (mode === 'dark') {
+    if (!isDarkHex(canvas)) {
+      const dark = PREVIEW_DARK_PALETTES[theme.category] ?? SAAS_PREVIEW_DARK;
+      canvas = dark.canvas;
+      surface = dark.surface;
+      surfaceAlt = dark.surfaceAlt;
+      border = dark.border;
+      ink = dark.ink;
+      muted = dark.muted;
+      subtle = dark.subtle;
+    }
+    if (typeof customization?.canvas === 'string' && isDarkHex(customization.canvas)) {
+      canvas = customization.canvas;
+    }
+    if (typeof customization?.surface === 'string' && isDarkHex(customization.surface)) {
+      surface = customization.surface;
+    }
+  } else {
+    if (isDarkHex(canvas)) {
+      const light = PREVIEW_LIGHT_PALETTES[theme.category] ?? COOL_PREVIEW_LIGHT;
+      canvas = light.canvas;
+      surface = light.surface;
+      surfaceAlt = light.surfaceAlt;
+      border = light.border;
+      ink = light.ink;
+      muted = light.muted;
+      subtle = light.subtle;
+    }
+    if (typeof customization?.canvas === 'string' && !isDarkHex(customization.canvas)) {
+      canvas = customization.canvas;
+    }
+    if (typeof customization?.surface === 'string' && !isDarkHex(customization.surface)) {
+      surface = customization.surface;
+    }
+  }
+
+  return {
+    canvas,
+    surface,
+    surfaceAlt,
+    border,
+    ink,
+    muted,
+    subtle,
+    accent: customization?.accent ?? theme.tokens.accent,
+    accentInk: theme.tokens.accentInk,
+    radius: customization?.radius ?? theme.tokens.radius,
+  };
+}
+
+function buildThemePreviewPayload(
+  theme: SiteThemeSummary,
+  draft: SiteThemeCustomization,
+): RVCMSThemePreviewPayload {
+  const colorMode = draft.colorMode ?? theme.layout.colorMode;
+  const colorScheme =
+    colorMode === 'dark' ? 'dark' : colorMode === 'light' ? 'light' : 'light dark';
+  const resolved = resolvePreviewTokens(theme, draft);
+  const darkPalette = isDarkHex(theme.tokens.canvas)
+    ? {
+        canvas: theme.tokens.canvas,
+        surface: theme.tokens.surface,
+        surfaceAlt: theme.tokens.surfaceAlt,
+        ink: theme.tokens.ink,
+        muted: theme.tokens.muted,
+        subtle: theme.tokens.subtle,
+        border: theme.tokens.border,
+      }
+    : (PREVIEW_DARK_PALETTES[theme.category] ?? SAAS_PREVIEW_DARK);
+
+  const customValues: Record<string, string | number | boolean> = {};
+  for (const field of theme.settings ?? []) {
+    if (field.defaultValue !== undefined) {
+      customValues[field.key] = field.defaultValue;
+    }
+  }
+  if (draft.customSettings) {
+    Object.assign(customValues, draft.customSettings);
+  }
+
+  const effectiveMaxWidth =
+    typeof customValues.readingWidth === 'string' &&
+    READING_WIDTH_PX[customValues.readingWidth]
+      ? READING_WIDTH_PX[customValues.readingWidth]!
+      : theme.tokens.maxWidth;
+
+  const cssVars: Record<string, string> = {
+    '--rv-canvas': resolved.canvas,
+    '--rv-surface': resolved.surface,
+    '--rv-surface-alt': resolved.surfaceAlt,
+    '--rv-ink': resolved.ink,
+    '--rv-muted': resolved.muted,
+    '--rv-subtle': resolved.subtle,
+    '--rv-border': resolved.border,
+    '--rv-accent': resolved.accent,
+    '--rv-accent-ink': resolved.accentInk,
+    '--rv-radius': `${Math.round(resolved.radius)}px`,
+    '--rv-max-width': `${Math.round(effectiveMaxWidth)}px`,
+    '--bg': resolved.canvas,
+    '--site-bg': resolved.canvas,
+    '--accent': resolved.accent,
+    '--site-accent': resolved.accent,
+    ...(colorMode === 'auto'
+      ? {
+          '--rv-dark-canvas': darkPalette.canvas,
+          '--rv-dark-surface': darkPalette.surface,
+          '--rv-dark-surface-alt': darkPalette.surfaceAlt,
+          '--rv-dark-ink': darkPalette.ink,
+          '--rv-dark-muted': darkPalette.muted,
+          '--rv-dark-subtle': darkPalette.subtle,
+          '--rv-dark-border': darkPalette.border,
+        }
+      : {}),
+  };
+
+  return {
+    themeId: theme.id,
+    colorMode,
+    colorScheme,
+    fontPairing: draft.fontPairing ?? theme.layout.fontPairing,
+    headerStyle: draft.headerStyle ?? theme.layout.headerStyle,
+    heroStyle: draft.heroStyle ?? theme.layout.heroStyle,
+    cardStyle: draft.cardStyle ?? theme.layout.cardStyle,
+    sectionLayout:
+      draft.sectionLayout ?? theme.layout.sectionLayout ?? 'classic-grid',
+    cssVars,
+    uppercaseButtons: customValues.uppercaseButtons === true,
+    gridOverlay: customValues.gridOverlay === true,
+  };
+}
+
+function buildCustomizerPreviewUrl(
+  path: '/' | '/posts',
+  themeId: string,
+  draft: SiteThemeCustomization,
+  embedded: boolean,
+): string {
+  const params = new URLSearchParams();
+  params.set('rvcms_theme', themeId);
+  const serialized = JSON.stringify(draft);
+  if (serialized.length > 2 && serialized.length <= 4096) {
+    params.set('rvcms_theme_draft', serialized);
+  }
+  if (embedded) {
+    params.set('rvcms_customizer', '1');
+  }
+  return `${path}?${params.toString()}`;
+}
+
 function ThemeMiniMockup({
   theme,
   customization,
@@ -127,14 +415,8 @@ function ThemeMiniMockup({
   customization?: SiteThemeCustomization;
   compact?: boolean;
 }) {
-  const canvas = customization?.canvas ?? theme.tokens.canvas;
-  const surface = customization?.surface ?? theme.tokens.surface;
-  const border = theme.tokens.border;
-  const ink = theme.tokens.ink;
-  const muted = theme.tokens.muted;
-  const accent = customization?.accent ?? theme.tokens.accent;
-  const accentInk = theme.tokens.accentInk;
-  const radius = customization?.radius ?? theme.tokens.radius;
+  const resolved = resolvePreviewTokens(theme, customization);
+  const { canvas, surface, border, ink, muted, accent, accentInk, radius } = resolved;
   const heroStyle = customization?.heroStyle ?? theme.layout.heroStyle;
   const headerStyle = customization?.headerStyle ?? theme.layout.headerStyle;
   const cardStyle = customization?.cardStyle ?? theme.layout.cardStyle;
@@ -351,10 +633,90 @@ export function ThemesView({ api }: ThemesViewProps) {
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [previewReloadKey, setPreviewReloadKey] = useState(0);
 
-  // Customizer drawer state (controlled React state, zero Form.useForm warnings)
+  // Customizer drawer state (WordPress-style Live Split Customizer)
   const [editingTheme, setEditingTheme] = useState<SiteThemeSummary | null>(null);
   const [draft, setDraft] = useState<SiteThemeCustomization>({});
   const [savingDraft, setSavingDraft] = useState(false);
+  const [customizerViewport, setCustomizerViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [customizerPath, setCustomizerPath] = useState<'/' | '/posts'>('/');
+  const [customizerReloadKey, setCustomizerReloadKey] = useState(0);
+  const [customizerSyncReady, setCustomizerSyncReady] = useState(false);
+  const [customizerIframeSrc, setCustomizerIframeSrc] = useState('');
+  const customizerIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const draftRef = useRef<SiteThemeCustomization>({});
+  draftRef.current = draft;
+
+  const structuralSliceKey = useMemo(() => {
+    if (!editingTheme) return '';
+    const cs = draft.customSettings ?? {};
+    return JSON.stringify({
+      themeId: editingTheme.id,
+      path: customizerPath,
+      headerStyle: draft.headerStyle ?? editingTheme.layout.headerStyle,
+      heroStyle: draft.heroStyle ?? editingTheme.layout.heroStyle,
+      sectionLayout:
+        draft.sectionLayout ?? editingTheme.layout.sectionLayout ?? 'classic-grid',
+      announcementBar: cs.announcementBar ?? null,
+      showHeroMeta: cs.showHeroMeta ?? null,
+      showEyebrowLines: cs.showEyebrowLines ?? null,
+      showTrustStrip: cs.showTrustStrip ?? null,
+      compactNav: cs.compactNav ?? null,
+      showGlowBackdrop: cs.showGlowBackdrop ?? null,
+    });
+  }, [
+    customizerPath,
+    draft.customSettings,
+    draft.headerStyle,
+    draft.heroStyle,
+    draft.sectionLayout,
+    editingTheme,
+  ]);
+
+  const lastStructuralKeyRef = useRef('');
+
+  // Listen for handshake from the embedded Live Split Customizer iframe
+  useEffect(() => {
+    if (!editingTheme || typeof window === 'undefined') return;
+    const origin = window.location.origin;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== origin) return;
+      if (event.source !== customizerIframeRef.current?.contentWindow) return;
+      if (!isVisualEditingMessage(event.data)) return;
+      if (event.data.type === 'rvcms:theme-preview-ready') {
+        setCustomizerSyncReady(true);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [editingTheme]);
+
+  // Instant 60 FPS token/mode sync via postMessage whenever draft changes
+  useEffect(() => {
+    if (!editingTheme || !customizerSyncReady || typeof window === 'undefined') {
+      return;
+    }
+    const target = customizerIframeRef.current?.contentWindow;
+    if (!target) return;
+    const payload = buildThemePreviewPayload(editingTheme, draft);
+    target.postMessage(
+      { type: 'rvcms:theme-preview', payload },
+      window.location.origin,
+    );
+  }, [customizerSyncReady, draft, editingTheme]);
+
+  // Debounced iframe reload only when server-rendered structure changes
+  useEffect(() => {
+    if (!editingTheme || !structuralSliceKey) return;
+    if (lastStructuralKeyRef.current === structuralSliceKey) return;
+    const timer = window.setTimeout(() => {
+      lastStructuralKeyRef.current = structuralSliceKey;
+      setCustomizerSyncReady(false);
+      setCustomizerIframeSrc(
+        buildCustomizerPreviewUrl(customizerPath, editingTheme.id, draftRef.current, true),
+      );
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [customizerPath, editingTheme, structuralSliceKey]);
 
   // Import modal state
   const [importOpen, setImportOpen] = useState(false);
@@ -421,12 +783,33 @@ export function ThemesView({ api }: ThemesViewProps) {
 
   const openCustomizer = (theme: SiteThemeSummary) => {
     const existing = data?.customizationsByTheme[theme.id] ?? {};
-    setDraft({
+    const initialDraft: SiteThemeCustomization = {
       ...existing,
       customSettings: existing.customSettings
         ? { ...existing.customSettings }
         : undefined,
+    };
+    const cs = initialDraft.customSettings ?? {};
+    lastStructuralKeyRef.current = JSON.stringify({
+      themeId: theme.id,
+      path: '/',
+      headerStyle: initialDraft.headerStyle ?? theme.layout.headerStyle,
+      heroStyle: initialDraft.heroStyle ?? theme.layout.heroStyle,
+      sectionLayout:
+        initialDraft.sectionLayout ?? theme.layout.sectionLayout ?? 'classic-grid',
+      announcementBar: cs.announcementBar ?? null,
+      showHeroMeta: cs.showHeroMeta ?? null,
+      showEyebrowLines: cs.showEyebrowLines ?? null,
+      showTrustStrip: cs.showTrustStrip ?? null,
+      compactNav: cs.compactNav ?? null,
+      showGlowBackdrop: cs.showGlowBackdrop ?? null,
     });
+    setDraft(initialDraft);
+    setCustomizerPath('/');
+    setCustomizerViewport('desktop');
+    setCustomizerSyncReady(false);
+    setCustomizerIframeSrc(buildCustomizerPreviewUrl('/', theme.id, initialDraft, true));
+    setCustomizerReloadKey((k) => k + 1);
     setEditingTheme(theme);
   };
 
@@ -600,6 +983,12 @@ export function ThemesView({ api }: ThemesViewProps) {
   const activeCustomization = activeTheme
     ? data?.customizationsByTheme[activeTheme.id]
     : undefined;
+  const activeTokens = activeTheme
+    ? resolvePreviewTokens(activeTheme, activeCustomization)
+    : null;
+  const editingTokens = editingTheme
+    ? resolvePreviewTokens(editingTheme, draft)
+    : null;
   const activeIsCustomized = Boolean(
     activeCustomization && Object.keys(activeCustomization).length > 0,
   );
@@ -695,10 +1084,10 @@ export function ThemesView({ api }: ThemesViewProps) {
                 </Typography.Paragraph>
                 <div className="flex items-center gap-1.5 pt-1">
                   {[
-                    activeCustomization?.canvas ?? activeTheme.tokens.canvas,
-                    activeCustomization?.surface ?? activeTheme.tokens.surface,
-                    activeCustomization?.accent ?? activeTheme.tokens.accent,
-                    activeTheme.tokens.ink,
+                    activeTokens?.canvas ?? activeTheme.tokens.canvas,
+                    activeTokens?.surface ?? activeTheme.tokens.surface,
+                    activeTokens?.accent ?? activeTheme.tokens.accent,
+                    activeTokens?.ink ?? activeTheme.tokens.ink,
                   ].map((hex, i) => (
                     <span
                       key={i}
@@ -763,6 +1152,7 @@ export function ThemesView({ api }: ThemesViewProps) {
           {filteredThemes.map((theme) => {
             const isActive = data?.activeThemeId === theme.id;
             const custom = data?.customizationsByTheme[theme.id];
+            const cardTokens = resolvePreviewTokens(theme, custom);
             const isCustomized = Boolean(custom && Object.keys(custom).length > 0);
             return (
               <Card
@@ -815,10 +1205,10 @@ export function ThemesView({ api }: ThemesViewProps) {
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-1.5">
                       {[
-                        custom?.canvas ?? theme.tokens.canvas,
-                        custom?.surface ?? theme.tokens.surface,
-                        custom?.accent ?? theme.tokens.accent,
-                        theme.tokens.ink,
+                        cardTokens.canvas,
+                        cardTokens.surface,
+                        cardTokens.accent,
+                        cardTokens.ink,
                       ].map((hex, i) => (
                         <span
                           key={i}
@@ -829,7 +1219,8 @@ export function ThemesView({ api }: ThemesViewProps) {
                       ))}
                     </div>
                     <Typography.Text type="secondary" className="text-[11px]">
-                      {theme.layout.colorMode} · {theme.layout.fontPairing}
+                      {custom?.colorMode ?? theme.layout.colorMode} ·{' '}
+                      {custom?.fontPairing ?? theme.layout.fontPairing}
                     </Typography.Text>
                   </div>
 
@@ -945,14 +1336,15 @@ export function ThemesView({ api }: ThemesViewProps) {
         ) : null}
       </Modal>
 
-      {/* Customizer Drawer */}
+      {/* WordPress-Style Live Split Customizer Drawer */}
       <Drawer
         open={Boolean(editingTheme)}
         onClose={() => setEditingTheme(null)}
         title={
-          editingTheme ? `Customize: ${editingTheme.name}` : 'Customize Theme'
+          editingTheme ? `Live Customizer: ${editingTheme.name}` : 'Customize Theme'
         }
-        size={460}
+        size="min(1440px, 96vw)"
+        styles={{ body: { padding: 0, overflow: 'hidden' } }}
         extra={
           editingTheme ? (
             <Popconfirm
@@ -993,12 +1385,16 @@ export function ThemesView({ api }: ThemesViewProps) {
         }
       >
         {editingTheme ? (
-          <div className="space-y-5">
-            <ThemeMiniMockup
-              theme={editingTheme}
-              customization={draft}
-              compact
-            />
+          <div className="flex h-full flex-col lg:flex-row">
+            {/* Left Controls Pane */}
+            <div className="w-full shrink-0 space-y-5 overflow-y-auto border-b border-border p-5 lg:w-[390px] lg:border-b-0 lg:border-r">
+              <div className="lg:hidden">
+                <ThemeMiniMockup
+                  theme={editingTheme}
+                  customization={draft}
+                  compact
+                />
+              </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
@@ -1022,7 +1418,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                 </Typography.Text>
                 <ColorPicker
                   showText
-                  value={draft.canvas ?? editingTheme.tokens.canvas}
+                  value={editingTokens?.canvas ?? editingTheme.tokens.canvas}
                   onChange={(c) =>
                     setDraft((prev) => ({
                       ...prev,
@@ -1037,7 +1433,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                 </Typography.Text>
                 <ColorPicker
                   showText
-                  value={draft.surface ?? editingTheme.tokens.surface}
+                  value={editingTokens?.surface ?? editingTheme.tokens.surface}
                   onChange={(c) =>
                     setDraft((prev) => ({
                       ...prev,
@@ -1090,7 +1486,28 @@ export function ThemesView({ api }: ThemesViewProps) {
                   value={draft.colorMode ?? editingTheme.layout.colorMode}
                   options={COLOR_MODE_OPTIONS}
                   onChange={(val) =>
-                    setDraft((prev) => ({ ...prev, colorMode: val }))
+                    setDraft((prev) => {
+                      const next: SiteThemeCustomization = {
+                        ...prev,
+                        colorMode: val,
+                      };
+                      if (val === 'dark') {
+                        if (typeof prev.canvas === 'string' && !isDarkHex(prev.canvas)) {
+                          next.canvas = null;
+                        }
+                        if (typeof prev.surface === 'string' && !isDarkHex(prev.surface)) {
+                          next.surface = null;
+                        }
+                      } else {
+                        if (typeof prev.canvas === 'string' && isDarkHex(prev.canvas)) {
+                          next.canvas = null;
+                        }
+                        if (typeof prev.surface === 'string' && isDarkHex(prev.surface)) {
+                          next.surface = null;
+                        }
+                      }
+                      return next;
+                    })
                   }
                 />
               </div>
@@ -1231,6 +1648,95 @@ export function ThemesView({ api }: ThemesViewProps) {
                 })}
               </div>
             ) : null}
+            </div>
+
+            {/* Right Live Preview Pane */}
+            <div className="flex min-h-[420px] min-w-0 flex-1 flex-col bg-canvas">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
+                <Space size={8} wrap>
+                  <Tag
+                    color={customizerSyncReady ? 'success' : 'warning'}
+                    className="m-0"
+                  >
+                    {customizerSyncReady ? 'Live Sync' : 'Connecting...'}
+                  </Tag>
+                  <Segmented
+                    size="small"
+                    value={customizerPath}
+                    onChange={(val) => setCustomizerPath(val as '/' | '/posts')}
+                    options={[
+                      { label: 'Home /', value: '/' },
+                      { label: 'Blog /posts', value: '/posts' },
+                    ]}
+                  />
+                </Space>
+                <Space size={8} wrap>
+                  <Segmented
+                    size="small"
+                    value={customizerViewport}
+                    onChange={(val) =>
+                      setCustomizerViewport(val as 'desktop' | 'tablet' | 'mobile')
+                    }
+                    options={[
+                      { label: 'Desktop', value: 'desktop' },
+                      { label: 'Tablet', value: 'tablet' },
+                      { label: 'Mobile', value: 'mobile' },
+                    ]}
+                  />
+                  <Button
+                    size="small"
+                    icon={<ReloadOutlined />}
+                    onClick={() => {
+                      setCustomizerSyncReady(false);
+                      setCustomizerIframeSrc(
+                        buildCustomizerPreviewUrl(
+                          customizerPath,
+                          editingTheme.id,
+                          draft,
+                          true,
+                        ),
+                      );
+                      setCustomizerReloadKey((k) => k + 1);
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    href={buildCustomizerPreviewUrl(
+                      customizerPath,
+                      editingTheme.id,
+                      draft,
+                      false,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open Tab ↗
+                  </Button>
+                </Space>
+              </div>
+
+              <div className="flex flex-1 justify-center overflow-auto p-3 sm:p-4">
+                {customizerIframeSrc ? (
+                  <iframe
+                    ref={customizerIframeRef}
+                    key={`${customizerIframeSrc}-${customizerReloadKey}`}
+                    src={customizerIframeSrc}
+                    title={`Live theme customizer preview: ${editingTheme.name}`}
+                    style={{
+                      width:
+                        customizerViewport === 'mobile'
+                          ? 390
+                          : customizerViewport === 'tablet'
+                            ? 768
+                            : '100%',
+                      height: '100%',
+                      minHeight: 420,
+                    }}
+                    className="rounded-lg border border-border bg-white shadow-sm transition-all"
+                  />
+                ) : null}
+              </div>
+            </div>
           </div>
         ) : null}
       </Drawer>

@@ -901,7 +901,7 @@ export function BlockRenderer({
                               sectionLayout === 'single-column'
                                 ? 'h-28 w-full shrink-0 overflow-hidden rounded-lg bg-[var(--pub-surface-alt)] sm:w-44'
                                 : sectionLayout === 'editorial-rows' && pi === 0
-                                  ? 'h-64 w-full overflow-hidden bg-[var(--pub-surface-alt)] md:h-full'
+                                  ? 'h-60 w-full overflow-hidden bg-[var(--pub-surface-alt)] md:h-72'
                                   : 'h-44 w-full overflow-hidden bg-[var(--pub-surface-alt)]'
                             }
                           >

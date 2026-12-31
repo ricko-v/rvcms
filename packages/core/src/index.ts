@@ -366,6 +366,7 @@ export type {
 
 export {
   defineTheme,
+  getSiteThemeDarkTokens,
   resolveSiteTheme,
   sanitizeSiteThemeCustomization,
   SITE_THEME_CARD_STYLES,

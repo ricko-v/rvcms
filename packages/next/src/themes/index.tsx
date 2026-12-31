@@ -13,6 +13,7 @@ export {
   resolveSiteThemeForRequest,
   safeThemeHref,
   safeThemeMediaUrl,
+  SITE_THEME_DRAFT_QUERY_PARAM,
   SITE_THEME_PREVIEW_QUERY_PARAM,
   type ResolveSiteThemeForRequestOptions,
   type ThemeHtmlProps,

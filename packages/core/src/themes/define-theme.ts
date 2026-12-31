@@ -96,6 +96,134 @@ const COLOR_TOKEN_KEYS: ReadonlyArray<
   'accentInk',
 ];
 
+type NeutralSurfaceTokens = Pick<
+  SiteThemeTokens,
+  'canvas' | 'surface' | 'surfaceAlt' | 'ink' | 'muted' | 'subtle' | 'border'
+>;
+
+const WARM_DARK_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#11100e',
+  surface: '#1a1815',
+  surfaceAlt: '#24211c',
+  ink: '#f5f1ea',
+  muted: '#b8b1a6',
+  subtle: '#8c857b',
+  border: '#2f2b25',
+};
+
+const SLATE_DARK_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#0b1120',
+  surface: '#131c2e',
+  surfaceAlt: '#1b263b',
+  ink: '#f1f5f9',
+  muted: '#94a3b8',
+  subtle: '#64748b',
+  border: '#263348',
+};
+
+const NEUTRAL_DARK_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#0c0c0e',
+  surface: '#161619',
+  surfaceAlt: '#202024',
+  ink: '#f5f5f5',
+  muted: '#a3a3a8',
+  subtle: '#73737a',
+  border: '#34343a',
+};
+
+const SAAS_DARK_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#090b10',
+  surface: '#111521',
+  surfaceAlt: '#181e2e',
+  ink: '#f3f5f9',
+  muted: '#a3aec2',
+  subtle: '#738099',
+  border: '#252d40',
+};
+
+const DARK_SURFACE_PALETTES: Record<SiteThemeCategory, NeutralSurfaceTokens> = {
+  editorial: WARM_DARK_SURFACES,
+  commerce: WARM_DARK_SURFACES,
+  blog: WARM_DARK_SURFACES,
+  corporate: SLATE_DARK_SURFACES,
+  creative: NEUTRAL_DARK_SURFACES,
+  saas: SAAS_DARK_SURFACES,
+  custom: SAAS_DARK_SURFACES,
+};
+
+const WARM_LIGHT_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#f6f1e9',
+  surface: '#fdfaf5',
+  surfaceAlt: '#efe8db',
+  ink: '#181512',
+  muted: '#57534e',
+  subtle: '#78716c',
+  border: '#dfd7c9',
+};
+
+const COOL_LIGHT_SURFACES: NeutralSurfaceTokens = {
+  canvas: '#f8fafc',
+  surface: '#ffffff',
+  surfaceAlt: '#f1f5f9',
+  ink: '#0f172a',
+  muted: '#475569',
+  subtle: '#64748b',
+  border: '#e2e8f0',
+};
+
+const LIGHT_SURFACE_PALETTES: Record<SiteThemeCategory, NeutralSurfaceTokens> = {
+  editorial: WARM_LIGHT_SURFACES,
+  commerce: WARM_LIGHT_SURFACES,
+  blog: WARM_LIGHT_SURFACES,
+  corporate: COOL_LIGHT_SURFACES,
+  creative: COOL_LIGHT_SURFACES,
+  saas: COOL_LIGHT_SURFACES,
+  custom: COOL_LIGHT_SURFACES,
+};
+
+function hexLuminance(hex: string): number {
+  const clean = hex.trim().replace(/^#/, '');
+  let r: number;
+  let g: number;
+  let b: number;
+  if (clean.length === 3 || clean.length === 4) {
+    r = Number.parseInt(clean[0]! + clean[0]!, 16);
+    g = Number.parseInt(clean[1]! + clean[1]!, 16);
+    b = Number.parseInt(clean[2]! + clean[2]!, 16);
+  } else if (clean.length === 6 || clean.length === 8) {
+    r = Number.parseInt(clean.slice(0, 2), 16);
+    g = Number.parseInt(clean.slice(2, 4), 16);
+    b = Number.parseInt(clean.slice(4, 6), 16);
+  } else {
+    return 0.5;
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return 0.5;
+  }
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function isDarkHex(hex: string): boolean {
+  return hexLuminance(hex) < 0.45;
+}
+
+export function getSiteThemeDarkTokens(
+  theme: Pick<RVCMSSiteTheme, 'category' | 'tokens'>,
+): NeutralSurfaceTokens {
+  if (isDarkHex(theme.tokens.canvas)) {
+    return {
+      canvas: theme.tokens.canvas,
+      surface: theme.tokens.surface,
+      surfaceAlt: theme.tokens.surfaceAlt,
+      ink: theme.tokens.ink,
+      muted: theme.tokens.muted,
+      subtle: theme.tokens.subtle,
+      border: theme.tokens.border,
+    };
+  }
+  return DARK_SURFACE_PALETTES[theme.category] ?? SAAS_DARK_SURFACES;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -611,6 +739,72 @@ export function resolveSiteTheme(
     }
   }
 
+  const effectiveColorMode: SiteThemeColorMode =
+    customization.colorMode ?? theme.layout.colorMode;
+  const baseTokens: SiteThemeTokens = { ...theme.tokens };
+  const darkPalette =
+    DARK_SURFACE_PALETTES[theme.category] ?? SAAS_DARK_SURFACES;
+  const lightPalette =
+    LIGHT_SURFACE_PALETTES[theme.category] ?? COOL_LIGHT_SURFACES;
+
+  if (effectiveColorMode === 'dark') {
+    if (!isDarkHex(baseTokens.canvas)) {
+      Object.assign(baseTokens, darkPalette);
+    }
+    if (
+      typeof customization.canvas === 'string' &&
+      isDarkHex(customization.canvas)
+    ) {
+      baseTokens.canvas = customization.canvas;
+    }
+    if (
+      typeof customization.surface === 'string' &&
+      isDarkHex(customization.surface)
+    ) {
+      baseTokens.surface = customization.surface;
+    }
+  } else if (effectiveColorMode === 'light') {
+    if (isDarkHex(baseTokens.canvas)) {
+      Object.assign(baseTokens, lightPalette);
+    }
+    if (
+      typeof customization.canvas === 'string' &&
+      !isDarkHex(customization.canvas)
+    ) {
+      baseTokens.canvas = customization.canvas;
+    }
+    if (
+      typeof customization.surface === 'string' &&
+      !isDarkHex(customization.surface)
+    ) {
+      baseTokens.surface = customization.surface;
+    }
+  } else {
+    // 'auto' — keep light side light; CSS dark side uses getSiteThemeDarkTokens()
+    if (isDarkHex(baseTokens.canvas)) {
+      Object.assign(baseTokens, lightPalette);
+    }
+    if (
+      typeof customization.canvas === 'string' &&
+      !isDarkHex(customization.canvas)
+    ) {
+      baseTokens.canvas = customization.canvas;
+    }
+    if (
+      typeof customization.surface === 'string' &&
+      !isDarkHex(customization.surface)
+    ) {
+      baseTokens.surface = customization.surface;
+    }
+  }
+
+  if (typeof customization.accent === 'string') {
+    baseTokens.accent = customization.accent;
+  }
+  if (typeof customization.radius === 'number') {
+    baseTokens.radius = customization.radius;
+  }
+
   return {
     id: theme.id,
     name: theme.name,
@@ -619,24 +813,10 @@ export function resolveSiteTheme(
     ...(theme.version ? { version: theme.version } : {}),
     ...(theme.author ? { author: theme.author } : {}),
     tags: theme.tags ?? [],
-    tokens: {
-      ...theme.tokens,
-      ...(typeof customization.accent === 'string'
-        ? { accent: customization.accent }
-        : {}),
-      ...(typeof customization.canvas === 'string'
-        ? { canvas: customization.canvas }
-        : {}),
-      ...(typeof customization.surface === 'string'
-        ? { surface: customization.surface }
-        : {}),
-      ...(typeof customization.radius === 'number'
-        ? { radius: customization.radius }
-        : {}),
-    },
+    tokens: baseTokens,
     layout: {
       ...theme.layout,
-      ...(customization.colorMode ? { colorMode: customization.colorMode } : {}),
+      colorMode: effectiveColorMode,
       ...(customization.fontPairing
         ? { fontPairing: customization.fontPairing }
         : {}),

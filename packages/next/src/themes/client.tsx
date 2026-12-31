@@ -473,6 +473,17 @@ export function RVCMSThemePreviewBanner({
   themeName: string;
   themeId: string;
 }) {
+  const [hiddenInCustomizer, setHiddenInCustomizer] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('rvcms_customizer') === '1') {
+      setHiddenInCustomizer(true);
+    }
+  }, []);
+
+  if (hiddenInCustomizer) return null;
+
   const handleExit = () => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);

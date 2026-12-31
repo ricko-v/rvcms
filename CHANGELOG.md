@@ -2,6 +2,19 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.3.1] - 2026-12-31
+
+### Added
+- **WordPress-Style Live Split Customizer (`/admin/themes`, `@rvcms/next@0.3.1`, `@rvcms/core@0.3.1`)**: Upgraded the Theme Customizer Drawer into a full split-screen workspace with controls on the left and a live responsive iframe preview (`Home /` | `Blog /posts`, `Desktop` | `Tablet` | `Mobile`, `Open Tab ↗`) on the right. Token changes (`accent`, `canvas`, `surface`, `radius`, `colorMode`, `fontPairing`, `cardStyle`) sync instantaneously via same-origin `postMessage` (`rvcms:theme-preview`), while structural changes (`headerStyle`, `heroStyle`, `sectionLayout`, and server-rendered theme settings) refresh cleanly via `?rvcms_theme_draft=` without saving to the database.
+
+### Fixed
+- **Universal `Color Mode` (`light`, `dark`, `auto`) Across All Themes (`@rvcms/core@0.3.1`, `@rvcms/next@0.3.1`, `apps/web`)**: Added luminance-aware dark/light surface palette adaptation (`hexLuminance`, `isDarkHex`, `getSiteThemeDarkTokens`) in `resolveSiteTheme()`, explicit `colorScheme` & `--rv-dark-*` variables in `getThemeHtmlProps()`, `@media (prefers-color-scheme: dark)` support in `themes.css`, mode-driven `--pub-*` overrides in `apps/web/src/app/globals.css`, and live Customizer/mini-mockup adaptation that clears opposing stale `canvas`/`surface` overrides.
+- **Featured Article Cover Height (`apps/web`, `@rvcms/next@0.3.1`)**: Constrained tall portrait cover images on the featured card in `editorial-rows` (`md:h-72` in `apps/web`, `18rem` in `themes.css`) and on `/posts` spotlight cards (`lg:h-80`) so rows remain balanced.
+- **Theme Gallery Metadata Label (`@rvcms/next@0.3.1`)**: Displayed customized `colorMode · fontPairing` values on each theme card in `/admin/themes` instead of static defaults.
+
+### Security
+- **Draft Theme Preview & `postMessage` Hardening (`@rvcms/core@0.3.1`, `@rvcms/next@0.3.1`)**: Gated `rvcms_theme_draft` strictly to authenticated `admin`/`editor` sessions with a 4 KB length cap and `sanitizeSiteThemeCustomization()`. Validated `rvcms:theme-preview` same-origin messages against a strict CSS-variable allowlist, hex/px regexes, and layout enum sets.
+
 ## [0.3.0] - 2026-12-31
 
 ### Security

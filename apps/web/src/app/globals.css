@@ -275,9 +275,10 @@ html {
 
 /* ============================================================================
  * Public Site Theme System Overrides (v0.3.0)
- * Driven by data-rvcms-theme & --rv-* CSS custom properties from @rvcms/next/themes.
+ * Driven by data-rvcms-theme, data-rv-color-mode & --rv-* CSS custom properties.
  * ============================================================================ */
-.rvcms-public[data-rvcms-theme]:not([data-rvcms-theme="editorial-paper"]) {
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="light"],
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="dark"] {
   --pub-canvas: var(--rv-canvas);
   --pub-surface: var(--rv-surface);
   --pub-surface-alt: var(--rv-surface-alt);
@@ -289,6 +290,28 @@ html {
   --pub-muted: var(--rv-muted);
   --pub-subtle: var(--rv-subtle);
   --pub-dot: var(--rv-border);
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="light"] {
+  color-scheme: light;
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="dark"] {
+  color-scheme: dark;
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="auto"] {
+  --pub-canvas: light-dark(var(--rv-canvas), var(--rv-dark-canvas, #11100e));
+  --pub-surface: light-dark(var(--rv-surface), var(--rv-dark-surface, #1a1815));
+  --pub-surface-alt: light-dark(var(--rv-surface-alt), var(--rv-dark-surface-alt, #24211c));
+  --pub-surface-hover: light-dark(var(--rv-surface-alt), var(--rv-dark-surface-alt, #24211c));
+  --pub-input-bg: light-dark(var(--rv-canvas), var(--rv-dark-canvas, #11100e));
+  --pub-border: light-dark(var(--rv-border), var(--rv-dark-border, #2f2b25));
+  --pub-border-subtle: light-dark(var(--rv-border), var(--rv-dark-border, #2f2b25));
+  --pub-ink: light-dark(var(--rv-ink), var(--rv-dark-ink, #f5f1ea));
+  --pub-muted: light-dark(var(--rv-muted), var(--rv-dark-muted, #b8b1a6));
+  --pub-subtle: light-dark(var(--rv-subtle), var(--rv-dark-subtle, #8c857b));
+  --pub-dot: light-dark(var(--rv-border), var(--rv-dark-border, #2f2b25));
 }
 
 .rvcms-public[data-rvcms-theme="editorial-paper"][data-rv-font="modern"],

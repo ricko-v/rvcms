@@ -356,7 +356,7 @@ export default async function PostsIndexPage({
                 >
                   <div className="lg:col-span-7">
                     {cover?.url ? (
-                      <div className="h-64 w-full overflow-hidden bg-[var(--pub-surface-alt)] lg:h-full">
+                      <div className="h-64 w-full overflow-hidden bg-[var(--pub-surface-alt)] lg:h-80">
                         <img
                           src={cover.url}
                           alt={String(cover.alt ?? spotlightPost.title ?? '')}
