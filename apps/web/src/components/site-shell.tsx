@@ -1,3 +1,6 @@
+import type { ResolvedSiteTheme } from '@rvcms/core';
+import { getThemeHtmlProps, safeThemeHref, safeThemeMediaUrl } from '@rvcms/next/themes';
+import { RVCMSThemePreviewBanner } from '@rvcms/next/themes/client';
 import { VisualEditingBridge } from '@rvcms/next/visual-editing';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
@@ -13,12 +16,10 @@ function safeHex(val: unknown, fallback: string): string {
     : fallback;
 }
 
-export function resolveSiteThemeVars(
-  settings: Record<string, unknown>,
-): CSSProperties {
+export function resolveSiteThemeVars(): CSSProperties {
   return {
-    '--site-accent': safeHex(settings.primaryColor, '#0f766e'),
-    '--site-bg': safeHex(settings.backgroundColor, '#f6f1e9'),
+    '--site-accent': '#0f766e',
+    '--site-bg': '#f6f1e9',
   } as CSSProperties;
 }
 
@@ -57,21 +58,22 @@ function resolveMenuHref(
 }
 
 function localizePublicHref(href: string, activeLocale: 'en' | 'id'): string {
-  if (activeLocale !== 'id') return href;
-  if (!href.startsWith('/')) return href;
+  const safe = safeThemeHref(href);
+  if (activeLocale !== 'id') return safe;
+  if (!safe.startsWith('/')) return safe;
   if (
-    href.startsWith('/admin') ||
-    href.startsWith('/api') ||
-    href === '/sitemap.xml' ||
-    href === '/rss.xml' ||
-    href.startsWith('/robots.txt')
+    safe.startsWith('/admin') ||
+    safe.startsWith('/api') ||
+    safe === '/sitemap.xml' ||
+    safe === '/rss.xml' ||
+    safe.startsWith('/robots.txt')
   ) {
-    return href;
+    return safe;
   }
-  const hashIdx = href.indexOf('#');
-  const hash = hashIdx >= 0 ? href.slice(hashIdx) : '';
-  const beforeHash = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
-  if (beforeHash.includes('lang=')) return href;
+  const hashIdx = safe.indexOf('#');
+  const hash = hashIdx >= 0 ? safe.slice(hashIdx) : '';
+  const beforeHash = hashIdx >= 0 ? safe.slice(0, hashIdx) : safe;
+  if (beforeHash.includes('lang=')) return safe;
   const sep = beforeHash.includes('?') ? '&' : '?';
   return `${beforeHash || '/'}${sep}lang=id${hash}`;
 }
@@ -112,11 +114,12 @@ function BrandMark({
   siteName: string;
   size?: 'lg' | 'sm';
 }) {
+  const safeLogo = logoUrl ? safeThemeMediaUrl(logoUrl) : null;
   return (
     <>
-      {logoUrl ? (
+      {safeLogo ? (
         <img
-          src={logoUrl}
+          src={safeLogo}
           alt={siteName}
           className={`${size === 'sm' ? 'h-6' : 'h-7'} w-auto max-w-[140px] object-contain`}
         />
@@ -133,6 +136,7 @@ function BrandMark({
 
 export function SiteShell({
   settings,
+  siteTheme,
   menuItems = [],
   activeLocale,
   currentPath,
@@ -148,6 +152,7 @@ export function SiteShell({
   children,
 }: {
   settings: Record<string, unknown>;
+  siteTheme?: ResolvedSiteTheme;
   menuItems?: SiteNavItem[];
   activeLocale: 'en' | 'id';
   currentPath: string;
@@ -163,9 +168,18 @@ export function SiteShell({
   children: ReactNode;
 }) {
   const headerMode = normalizeHeaderMode(rawHeaderMode);
-  const fontPairing = normalizeFontPairing(settings.fontPairing);
-  const allowDarkMode = settings.allowDarkMode !== false;
-  const themeVars = resolveSiteThemeVars(settings);
+  const allowDarkMode =
+    settings.allowDarkMode !== false &&
+    (!siteTheme || siteTheme.layout.colorMode === 'auto');
+  const themeVars = resolveSiteThemeVars();
+  const themeProps = siteTheme ? getThemeHtmlProps(siteTheme) : null;
+  const mergedVars: CSSProperties = themeProps ? themeProps.style : themeVars;
+  const announcementBar =
+    siteTheme &&
+    typeof siteTheme.customValues.announcementBar === 'string' &&
+    siteTheme.customValues.announcementBar.trim()
+      ? siteTheme.customValues.announcementBar.trim()
+      : null;
   const siteName =
     typeof settings.siteName === 'string' && settings.siteName.trim()
       ? settings.siteName.trim()
@@ -213,10 +227,36 @@ export function SiteShell({
 
   return (
     <div
-      style={themeVars}
-      data-font-pairing={fontPairing}
+      style={mergedVars}
+      data-font-pairing={siteTheme?.layout.fontPairing ?? 'editorial'}
+      {...(themeProps
+        ? {
+            'data-rvcms-theme': themeProps['data-rvcms-theme'],
+            'data-rv-color-mode': themeProps['data-rv-color-mode'],
+            'data-rv-font': themeProps['data-rv-font'],
+            'data-rv-header': themeProps['data-rv-header'],
+            'data-rv-hero': themeProps['data-rv-hero'],
+            'data-rv-card': themeProps['data-rv-card'],
+            'data-rv-footer': themeProps['data-rv-footer'],
+            'data-rv-section-layout': themeProps['data-rv-section-layout'],
+            ...(themeProps['data-rv-uppercase-cta']
+              ? { 'data-rv-uppercase-cta': themeProps['data-rv-uppercase-cta'] }
+              : {}),
+            ...(themeProps['data-rv-grid-overlay']
+              ? { 'data-rv-grid-overlay': themeProps['data-rv-grid-overlay'] }
+              : {}),
+          }
+        : {})}
       className="rvcms-public flex min-h-screen flex-col bg-[var(--pub-canvas)] text-[var(--pub-ink)] transition-colors duration-200"
     >
+      {announcementBar && (
+        <div
+          role="note"
+          className="bg-[var(--site-accent,#0f766e)] px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-white"
+        >
+          {announcementBar}
+        </div>
+      )}
       {isDraftPreview && (
         <div className="flex flex-wrap items-center justify-center gap-3 bg-[#1c1917] px-4 py-2 text-xs font-medium text-[#f5f5f4]">
           <span>
@@ -243,7 +283,148 @@ export function SiteShell({
           </div>
         )}
 
-      {headerMode === 'sticky' && (
+      {headerMode === 'sticky' && siteTheme?.layout.headerStyle === 'floating' && (
+        <div className="sticky top-3 z-40 px-4">
+          <header className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 rounded-full border border-[var(--pub-border)] bg-[var(--pub-surface)]/85 px-5 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <Link
+              href={`/?lang=${activeLocale}`}
+              className="rvcms-display inline-flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight text-[var(--pub-ink)]"
+            >
+              <BrandMark logoUrl={logoUrl} siteName={siteName} size="sm" />
+            </Link>
+            {menuItems.length > 0 && (
+              <nav aria-label="Primary" className="hidden items-center gap-5 text-sm font-medium text-[var(--pub-muted)] md:flex">
+                {menuItems.map((item) => {
+                  const href = resolveMenuHref(item, activeLocale);
+                  return (
+                    <Link key={item.id} href={href} className="transition hover:text-[var(--site-accent,#0f766e)]">
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+            <div className="flex items-center gap-2">
+              <div className="flex items-center rounded-full border border-[var(--pub-border)] bg-[var(--pub-canvas)]/70 p-0.5 font-mono text-[10px]">
+                <Link href={enHref} className={`rounded-full px-2 py-0.5 ${activeLocale === 'en' ? 'bg-[var(--site-accent,#0f766e)] text-white' : 'text-[var(--pub-muted)]'}`}>EN</Link>
+                <Link href={idHref} className={`rounded-full px-2 py-0.5 ${activeLocale === 'id' ? 'bg-[var(--site-accent,#0f766e)] text-white' : 'text-[var(--pub-muted)]'}`}>ID</Link>
+              </div>
+              {showHeaderCta && (
+                <Link href={localizePublicHref(rawCtaUrl, activeLocale)} className="inline-flex items-center rounded-full bg-[var(--site-accent,#0f766e)] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90">
+                  {rawCtaLabel}
+                </Link>
+              )}
+              {editHref && (
+                <Link href={editHref} className="inline-flex items-center rounded-full border border-[var(--pub-border)] px-3 py-1 font-mono text-[10px] font-semibold uppercase text-[var(--site-accent,#0f766e)]">
+                  {editLabel}
+                </Link>
+              )}
+            </div>
+          </header>
+        </div>
+      )}
+
+      {headerMode === 'sticky' && siteTheme?.layout.headerStyle === 'centered' && (
+        <header className="sticky top-0 z-40 border-b border-[var(--pub-border)] bg-[var(--pub-surface)]/95 backdrop-blur-md">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="grid h-16 grid-cols-3 items-center gap-4">
+              <div className="flex items-center gap-2">
+                <div className="inline-flex items-center rounded-full border border-[var(--pub-border)] p-0.5 font-mono text-[10px]">
+                  <Link href={enHref} className={`rounded-full px-2 py-0.5 ${activeLocale === 'en' ? 'bg-[var(--site-accent,#0f766e)] text-white' : 'text-[var(--pub-muted)]'}`}>EN</Link>
+                  <Link href={idHref} className={`rounded-full px-2 py-0.5 ${activeLocale === 'id' ? 'bg-[var(--site-accent,#0f766e)] text-white' : 'text-[var(--pub-muted)]'}`}>ID</Link>
+                </div>
+              </div>
+              <Link
+                href={`/?lang=${activeLocale}`}
+                className="rvcms-display justify-self-center inline-flex items-center gap-2 text-2xl font-normal tracking-wide text-[var(--pub-ink)]"
+              >
+                <BrandMark logoUrl={logoUrl} siteName={siteName} />
+              </Link>
+              <div className="flex items-center justify-end gap-2">
+                <SiteSearchTrigger activeLocale={activeLocale} />
+                {showHeaderCta && (
+                  <Link href={localizePublicHref(rawCtaUrl, activeLocale)} className="hidden sm:inline-flex items-center bg-[var(--site-accent,#0f766e)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-white transition hover:opacity-90">
+                    {rawCtaLabel}
+                  </Link>
+                )}
+              </div>
+            </div>
+            {menuItems.length > 0 && (
+              <nav aria-label="Primary" className="hidden items-center justify-center gap-7 border-t border-[var(--pub-border)]/70 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--pub-muted)] md:flex">
+                {menuItems.map((item) => (
+                  <Link key={item.id} href={resolveMenuHref(item, activeLocale)} className="transition hover:text-[var(--site-accent,#0f766e)]">
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </div>
+        </header>
+      )}
+
+      {headerMode === 'sticky' && siteTheme?.layout.headerStyle === 'swiss-bar' && (
+        <header className="sticky top-0 z-40 border-b-2 border-[var(--pub-border)] bg-[var(--pub-surface)]">
+          <div className="mx-auto flex h-14 max-w-6xl items-stretch justify-between px-0">
+            <Link
+              href={`/?lang=${activeLocale}`}
+              className="rvcms-display inline-flex shrink-0 items-center gap-2 border-r-2 border-[var(--pub-border)] px-5 font-mono text-sm font-bold uppercase tracking-wider text-[var(--pub-ink)]"
+            >
+              <BrandMark logoUrl={logoUrl} siteName={siteName} size="sm" />
+            </Link>
+            {menuItems.length > 0 && (
+              <nav aria-label="Primary" className="hidden flex-1 items-stretch divide-x divide-[var(--pub-border)] md:flex">
+                {menuItems.map((item) => (
+                  <Link key={item.id} href={resolveMenuHref(item, activeLocale)} className="inline-flex items-center px-4 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--pub-ink)] transition hover:bg-[var(--site-accent)] hover:text-white">
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+            <div className="flex items-stretch">
+              <div className="hidden items-center border-l border-[var(--pub-border)] px-3 font-mono text-[10px] font-bold sm:flex gap-1">
+                <Link href={enHref} className={activeLocale === 'en' ? 'text-[var(--site-accent)]' : 'text-[var(--pub-muted)]'}>EN</Link>
+                <span>/</span>
+                <Link href={idHref} className={activeLocale === 'id' ? 'text-[var(--site-accent)]' : 'text-[var(--pub-muted)]'}>ID</Link>
+              </div>
+              {showHeaderCta && (
+                <Link href={localizePublicHref(rawCtaUrl, activeLocale)} className="inline-flex items-center bg-[var(--site-accent)] px-5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-white transition hover:opacity-90">
+                  {rawCtaLabel}
+                </Link>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {headerMode === 'sticky' && siteTheme?.layout.headerStyle === 'minimal' && (
+        <header className="border-b border-[var(--pub-border)]/70">
+          <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-5">
+            <Link
+              href={`/?lang=${activeLocale}`}
+              className="rvcms-display inline-flex shrink-0 items-center gap-2 text-xl font-normal text-[var(--pub-ink)]"
+            >
+              <BrandMark logoUrl={logoUrl} siteName={siteName} size="sm" />
+            </Link>
+            <div className="flex items-center gap-4 text-xs font-medium text-[var(--pub-muted)]">
+              {menuItems.slice(0, 3).map((item) => (
+                <Link key={item.id} href={resolveMenuHref(item, activeLocale)} className="hidden hover:text-[var(--site-accent)] sm:inline">
+                  {item.label}
+                </Link>
+              ))}
+              <Link href={activeLocale === 'en' ? idHref : enHref} className="font-mono uppercase hover:text-[var(--site-accent)]">
+                {activeLocale === 'en' ? 'ID' : 'EN'}
+              </Link>
+              {editHref && (
+                <Link href={editHref} className="font-mono text-[var(--site-accent)] underline">
+                  {editLabel}
+                </Link>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {headerMode === 'sticky' && (!siteTheme || siteTheme.layout.headerStyle === 'sticky') && (
         <header className="rvcms-sticky-header sticky top-0 z-40 border-b border-[var(--pub-border)] backdrop-blur-md">
           <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
             <div className="flex items-center gap-7">
@@ -392,7 +573,7 @@ export function SiteShell({
 
               {showHeaderCta && (
                 <Link
-                  href={rawCtaUrl}
+                  href={safeThemeHref(rawCtaUrl)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pub-ink)] px-4 py-1.5 text-xs font-semibold text-[var(--pub-canvas)] transition hover:bg-[var(--site-accent,#0f766e)] hover:text-white"
                 >
                   <span>{rawCtaLabel}</span>
@@ -409,7 +590,7 @@ export function SiteShell({
                 enHref={enHref}
                 idHref={idHref}
                 ctaLabel={showHeaderCta ? rawCtaLabel : undefined}
-                ctaUrl={showHeaderCta ? rawCtaUrl : undefined}
+                ctaUrl={showHeaderCta ? safeThemeHref(rawCtaUrl) : undefined}
                 editHref={editHref}
                 editLabel={editLabel}
                 allowDarkMode={allowDarkMode}
@@ -482,15 +663,43 @@ export function SiteShell({
           disabled={isDraftPreview}
         />
         <VisualEditingBridge
-          accentColor={safeHex(settings.primaryColor, '#0f766e')}
+          accentColor={safeHex(siteTheme?.tokens.accent, '#0f766e')}
         />
-        <div className={containerClassName}>{children}</div>
+        <div
+          className={
+            siteTheme?.layout.sectionLayout === 'single-column'
+              ? 'mx-auto max-w-3xl px-5 pb-20 pt-8 sm:px-6'
+              : containerClassName
+          }
+        >
+          {children}
+        </div>
       </main>
 
       {showFooter && (
-        <footer className="mt-auto border-t border-[var(--pub-border)] bg-[var(--pub-surface-alt)]">
-          <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-            <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+        <footer
+          className={`mt-auto ${
+            siteTheme?.id === 'clean-corporate'
+              ? 'border-t border-[#1e293b] bg-[#0f172a] text-[#e2e8f0]'
+              : siteTheme?.layout.sectionLayout === 'swiss-grid'
+                ? 'border-t-2 border-[var(--pub-border)] bg-[var(--pub-surface)]'
+                : 'border-t border-[var(--pub-border)] bg-[var(--pub-surface-alt)]'
+          }`}
+        >
+          <div
+            className={`mx-auto px-5 py-12 sm:px-8 ${
+              siteTheme?.layout.sectionLayout === 'single-column'
+                ? 'max-w-3xl text-center'
+                : 'max-w-6xl'
+            }`}
+          >
+            <div
+              className={
+                siteTheme?.layout.sectionLayout === 'single-column'
+                  ? 'flex flex-col items-center gap-4'
+                  : 'grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]'
+              }
+            >
               <div className="space-y-3">
                 <Link
                   href={`/?lang=${activeLocale}`}
@@ -598,6 +807,12 @@ export function SiteShell({
           </div>
         </footer>
       )}
+      {siteTheme?.isPreview ? (
+        <RVCMSThemePreviewBanner
+          themeName={siteTheme.name}
+          themeId={siteTheme.id}
+        />
+      ) : null}
     </div>
   );
 }

@@ -128,6 +128,8 @@ const STANDARD_PAGE_BLOCKS: Array<{
       { name: 'badge', label: 'Eyebrow Badge', type: 'text' },
       { name: 'headline', label: 'Headline', type: 'text', required: true },
       { name: 'subtitle', label: 'Subtitle', type: 'textarea' },
+      { name: 'imageUrl', label: 'Hero Image URL', type: 'text' },
+      { name: 'imageAlt', label: 'Hero Image Alt Text', type: 'text' },
       { name: 'ctaLabel', label: 'Button Label', type: 'text' },
       { name: 'ctaUrl', label: 'Button URL', type: 'text' },
     ],
@@ -144,6 +146,8 @@ const STANDARD_PAGE_BLOCKS: Array<{
         subFields: [
           { name: 'title', label: 'Title', type: 'text', required: true },
           { name: 'description', label: 'Description', type: 'textarea' },
+          { name: 'imageUrl', label: 'Image URL', type: 'text' },
+          { name: 'imageAlt', label: 'Image Alt Text', type: 'text' },
         ],
       },
     ],
@@ -189,6 +193,7 @@ const STANDARD_PAGE_BLOCKS: Array<{
     fields: [
       { name: 'heading', label: 'Heading', type: 'text', required: true },
       { name: 'description', label: 'Description', type: 'textarea' },
+      { name: 'backgroundImageUrl', label: 'Background Image URL', type: 'text' },
       { name: 'buttonLabel', label: 'Button Label', type: 'text' },
       { name: 'buttonUrl', label: 'Button URL', type: 'text' },
     ],
@@ -246,6 +251,7 @@ const STANDARD_PAGE_BLOCKS: Array<{
           { name: 'quote', label: 'Quote', type: 'textarea', required: true },
           { name: 'author', label: 'Author Name', type: 'text', required: true },
           { name: 'role', label: 'Role / Company', type: 'text' },
+          { name: 'avatarUrl', label: 'Avatar URL', type: 'text' },
         ],
       },
     ],
@@ -401,6 +407,14 @@ const BLUEPRINTS: ContentTypeBlueprint[] = [
         name: 'showFooter',
         label: 'Show Footer',
         type: 'boolean',
+        sidebar: true,
+      },
+      {
+        name: 'themeOverride',
+        label: 'Theme Override (optional)',
+        type: 'select',
+        optionsText:
+          'editorial-paper, saas-obsidian, boutique-commerce, swiss-studio, clean-corporate, minimal-writer',
         sidebar: true,
       },
       {

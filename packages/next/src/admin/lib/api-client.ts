@@ -8,6 +8,7 @@ import type {
   AiGenerateBlocksResult,
   AiGenerateContentResult,
   AiGenerateSeoResult,
+  AiGenerateThemeResult,
   AiStatusResult,
   AiSummarizeResult,
   AiTranslateResult,
@@ -25,8 +26,12 @@ import type {
   PresignedUploadResult,
   ResolvedMenu,
   ResolvedRedirect,
+  ResolvedSiteTheme,
   RestoreBackupResult,
   SchemaSummary,
+  SiteThemeCustomization,
+  SiteThemePresetExport,
+  SiteThemeSummary,
   SyncMenuResult,
   SystemDiagnosticsSummary,
   TwoFactorSetupResult,
@@ -41,6 +46,13 @@ export interface AdminSchemaResponse extends SchemaSummary {
     customization?: AdminThemeCustomization;
   };
   needsSetup: boolean;
+}
+
+export interface SiteThemesResponse {
+  themes: SiteThemeSummary[];
+  activeThemeId: string;
+  customizationsByTheme: Record<string, SiteThemeCustomization>;
+  resolved: ResolvedSiteTheme;
 }
 
 export interface AuthMeResponse {
@@ -1115,6 +1127,57 @@ export class RVCMSApiClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    });
+  }
+
+  aiGenerateTheme(body: {
+    prompt: string;
+    currentThemeId?: string;
+    siteName?: string;
+  }): Promise<AiGenerateThemeResult> {
+    return this.request<AiGenerateThemeResult>(
+      '/plugins/ai-assistant/generate-theme',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  getSiteThemes(previewThemeId?: string): Promise<SiteThemesResponse> {
+    const qs = previewThemeId
+      ? `?theme=${encodeURIComponent(previewThemeId)}`
+      : '';
+    return this.request<SiteThemesResponse>(`/site-themes${qs}`);
+  }
+
+  updateSiteTheme(body: {
+    activeThemeId?: string;
+    themeId?: string;
+    customization?: SiteThemeCustomization;
+    resetCustomization?: boolean;
+    resetAll?: boolean;
+  }): Promise<SiteThemesResponse> {
+    return this.request<SiteThemesResponse>('/site-themes', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  exportSiteThemePreset(themeId?: string): Promise<SiteThemePresetExport> {
+    const qs = themeId ? `?theme=${encodeURIComponent(themeId)}` : '';
+    return this.request<SiteThemePresetExport>(`/site-themes/export${qs}`);
+  }
+
+  importSiteThemePreset(
+    payload: Record<string, unknown>,
+  ): Promise<SiteThemesResponse> {
+    return this.request<SiteThemesResponse>('/site-themes/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
   }
 }

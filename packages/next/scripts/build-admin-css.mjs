@@ -27,3 +27,15 @@ await writeFile(outPath, result.css, 'utf8');
 console.log(
   `CSS dist/admin/styles.css (${(Buffer.byteLength(result.css, 'utf8') / 1024).toFixed(2)} KB)`,
 );
+
+const themesSrcPath = resolve(pkgRoot, 'src/themes/themes.css');
+const themesOutPath = resolve(pkgRoot, 'dist/themes/themes.css');
+const themesCss = await readFile(themesSrcPath, 'utf8');
+if (!themesCss.trim()) {
+  throw new Error('Themes CSS source is empty.');
+}
+await mkdir(dirname(themesOutPath), { recursive: true });
+await writeFile(themesOutPath, themesCss, 'utf8');
+console.log(
+  `CSS dist/themes/themes.css (${(Buffer.byteLength(themesCss, 'utf8') / 1024).toFixed(2)} KB)`,
+);

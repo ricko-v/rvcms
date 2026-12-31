@@ -1,4 +1,5 @@
 import { estimateReadingTimeMinutes } from '@rvcms/core';
+import { resolveSiteThemeForRequest } from '@rvcms/next/themes';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
@@ -43,15 +44,18 @@ export async function generateMetadata({
     activeLocale === 'id'
       ? 'Kumpulan panduan, arsitektur, dan catatan rilis terbaru.'
       : 'Latest guides, engineering notes, and release updates.';
-  const faviconUrl = await resolveMediaUrl(cms, settings.favicon);
+  const [faviconUrl, resolvedTheme] = await Promise.all([
+    resolveMediaUrl(cms, settings.favicon),
+    cms.getResolvedSiteTheme(),
+  ]);
 
   return buildPageMetadata({
     title,
     description,
     path: '/posts',
     siteName,
-    accent: safeHex(settings.primaryColor, '#0f766e'),
-    bg: safeHex(settings.backgroundColor, '#f6f1e9'),
+    accent: safeHex(resolvedTheme.tokens.accent, '#0f766e'),
+    bg: safeHex(resolvedTheme.tokens.canvas, '#f6f1e9'),
     badge: activeLocale === 'id' ? 'Artikel' : 'Journal',
     faviconUrl,
     type: 'website',
@@ -81,10 +85,11 @@ export default async function PostsIndexPage({
     category?: string;
     q?: string;
     page?: string;
+    rvcms_theme?: string;
   }>;
 }) {
-  const { lang, category: categoryParam, q: qParam, page: pageParam } =
-    await searchParams;
+  const sp = await searchParams;
+  const { lang, category: categoryParam, q: qParam, page: pageParam } = sp;
   const activeLocale: 'en' | 'id' = lang === 'id' ? 'id' : 'en';
   const isId = activeLocale === 'id';
   const selectedCategory = (categoryParam ?? '').trim().toLowerCase();
@@ -98,7 +103,7 @@ export default async function PostsIndexPage({
     cookieStore.get(cms.config.auth.cookieName)?.value ?? null;
   const reqCtx = await cms.auth.resolveRequestContext({ sessionToken });
 
-  const [settings, frontendMenus, categoriesRes, postsRes] = await Promise.all([
+  const [settings, frontendMenus, categoriesRes, postsRes, siteTheme] = await Promise.all([
     cms.getGlobal('site_settings', {
       req: { user: null, overrideAccess: true },
       locale: activeLocale,
@@ -124,6 +129,10 @@ export default async function PostsIndexPage({
         { req: { user: null } },
       )
       .catch(() => null),
+    resolveSiteThemeForRequest(cms, {
+      searchParams: sp,
+      cookieHeader: cookieStore.toString(),
+    }),
   ]);
 
   const logoUrl = await resolveMediaUrl(cms, settings.siteLogo);
@@ -202,6 +211,7 @@ export default async function PostsIndexPage({
   return (
     <SiteShell
       settings={settings}
+      siteTheme={siteTheme}
       logoUrl={logoUrl}
       menuItems={navbarMenu?.items ?? []}
       activeLocale={activeLocale}

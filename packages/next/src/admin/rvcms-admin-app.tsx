@@ -29,6 +29,7 @@ import { MenusView } from './views/menus-view.js';
 import { RedirectsView } from './views/redirects-view.js';
 import { RolesView } from './views/roles-view.js';
 import { SystemView } from './views/system-view.js';
+import { ThemesView } from './views/themes-view.js';
 import { UsersView } from './views/users-view.js';
 import { WebhooksView } from './views/webhooks-view.js';
 
@@ -281,6 +282,8 @@ function AdminAppInner({
         onMenusChanged={refreshAdminMenu}
       />
     );
+  } else if (parts[0] === 'themes') {
+    content = <ThemesView api={api} />;
   } else if (parts[0] === 'forms') {
     content = <FormsView api={api} />;
   } else if (parts[0] === 'redirects') {

@@ -1707,4 +1707,185 @@ describe('@rvcms/next Local API & REST route handlers', () => {
       model: 'test-ai',
     });
   });
+
+  it('serves and secures /api/cms/site-themes list, preview, update, export, and import', async () => {
+    const getCMS = createLocalCMS(
+      () => ({
+        db: sqliteAdapter({ url: ':memory:' }),
+      }),
+      { cacheKey },
+    );
+    const handlers = createRVCMSRouteHandlers(getCMS);
+
+    const setupRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'theme-admin@rvcms.dev',
+          password: 'Password123!',
+          name: 'Admin',
+        }),
+      }),
+      makeCtx('auth/setup'),
+    );
+    const adminCookie = extractCookiePair(setupRes.headers.get('set-cookie'));
+
+    // Create a viewer user
+    await handlers.POST(
+      new Request('http://localhost:3000/api/cms/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          email: 'viewer@rvcms.dev',
+          password: 'Password123!',
+          name: 'Viewer',
+          role: 'viewer',
+        }),
+      }),
+      makeCtx('users'),
+    );
+    const viewerLoginRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'viewer@rvcms.dev',
+          password: 'Password123!',
+        }),
+      }),
+      makeCtx('auth/login'),
+    );
+    const viewerCookie = extractCookiePair(
+      viewerLoginRes.headers.get('set-cookie'),
+    );
+
+    // Public GET returns 6 built-in themes and ignores preview query for anonymous users
+    const anonGet = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/site-themes?theme=saas-obsidian'),
+      makeCtx('site-themes'),
+    );
+    expect(anonGet.status).toBe(200);
+    const anonBody = (await anonGet.json()) as {
+      themes: Array<{ id: string }>;
+      activeThemeId: string;
+      resolved: { id: string; isPreview: boolean };
+    };
+    expect(anonBody.themes).toHaveLength(6);
+    expect(anonBody.activeThemeId).toBe('editorial-paper');
+    expect(anonBody.resolved.id).toBe('editorial-paper');
+    expect(anonBody.resolved.isPreview).toBe(false);
+
+    // Admin preview query is allowed
+    const adminPreview = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/site-themes?theme=saas-obsidian', {
+        headers: { cookie: adminCookie },
+      }),
+      makeCtx('site-themes'),
+    );
+    expect(adminPreview.status).toBe(200);
+    expect(
+      ((await adminPreview.json()) as { resolved: { id: string; isPreview: boolean } }).resolved,
+    ).toMatchObject({ id: 'saas-obsidian', isPreview: true });
+
+    // Unauthenticated & viewer PATCH rejected
+    const unauthPatch = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/site-themes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activeThemeId: 'saas-obsidian' }),
+      }),
+      makeCtx('site-themes'),
+    );
+    expect(unauthPatch.status).toBe(401);
+
+    const viewerPatch = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/site-themes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie: viewerCookie },
+        body: JSON.stringify({ activeThemeId: 'saas-obsidian' }),
+      }),
+      makeCtx('site-themes'),
+    );
+    expect(viewerPatch.status).toBe(403);
+
+    // Unknown themeId returns 400
+    const badPatch = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/site-themes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ activeThemeId: 'unknown-theme' }),
+      }),
+      makeCtx('site-themes'),
+    );
+    expect(badPatch.status).toBe(400);
+
+    // Admin switches theme with custom accent & radius
+    const okPatch = await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/site-themes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          activeThemeId: 'saas-obsidian',
+          customization: { accent: '#6366f1', radius: 18 },
+        }),
+      }),
+      makeCtx('site-themes'),
+    );
+    expect(okPatch.status).toBe(200);
+    const okBody = (await okPatch.json()) as {
+      activeThemeId: string;
+      resolved: { tokens: { accent: string; radius: number } };
+    };
+    expect(okBody.activeThemeId).toBe('saas-obsidian');
+    expect(okBody.resolved.tokens.accent).toBe('#6366f1');
+    expect(okBody.resolved.tokens.radius).toBe(18);
+
+    // Export & import round-trip (viewer rejected, admin succeeds)
+    const viewerExport = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/site-themes/export', {
+        headers: { cookie: viewerCookie },
+      }),
+      makeCtx('site-themes/export'),
+    );
+    expect(viewerExport.status).toBe(403);
+
+    const adminExport = await handlers.GET(
+      new Request('http://localhost:3000/api/cms/site-themes/export?theme=saas-obsidian', {
+        headers: { cookie: adminCookie },
+      }),
+      makeCtx('site-themes/export'),
+    );
+    expect(adminExport.status).toBe(200);
+    const preset = (await adminExport.json()) as Record<string, unknown>;
+    expect(preset.version).toBe(1);
+    expect(preset.themeId).toBe('saas-obsidian');
+
+    // Reset all then import preset back
+    await handlers.PATCH(
+      new Request('http://localhost:3000/api/cms/site-themes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ resetAll: true }),
+      }),
+      makeCtx('site-themes'),
+    );
+
+    const importRes = await handlers.POST(
+      new Request('http://localhost:3000/api/cms/site-themes/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify(preset),
+      }),
+      makeCtx('site-themes/import'),
+    );
+    expect(importRes.status).toBe(200);
+    const importBody = (await importRes.json()) as {
+      activeThemeId: string;
+      resolved: { tokens: { accent: string; radius: number } };
+    };
+    expect(importBody.activeThemeId).toBe('saas-obsidian');
+    expect(importBody.resolved.tokens.accent).toBe('#6366f1');
+    expect(importBody.resolved.tokens.radius).toBe(18);
+  });
 });

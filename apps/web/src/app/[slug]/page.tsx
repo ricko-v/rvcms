@@ -1,3 +1,4 @@
+import { resolveSiteThemeForRequest } from '@rvcms/next/themes';
 import type { Metadata } from 'next';
 import { cookies, draftMode } from 'next/headers';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
@@ -74,9 +75,10 @@ export async function generateMetadata({
           ? settings.tagline
           : undefined;
 
-  const [faviconUrl, ogImageUrl] = await Promise.all([
+  const [faviconUrl, ogImageUrl, resolvedTheme] = await Promise.all([
     resolveMediaUrl(cms, settings.favicon),
     resolveMediaUrl(cms, pageDoc.ogImage),
+    cms.getResolvedSiteTheme(),
   ]);
 
   return buildPageMetadata({
@@ -84,8 +86,8 @@ export async function generateMetadata({
     description,
     path: `/${encodeURIComponent(decodedSlug)}`,
     siteName,
-    accent: safeHex(settings.primaryColor, '#0f766e'),
-    bg: safeHex(settings.backgroundColor, '#f6f1e9'),
+    accent: safeHex(resolvedTheme.tokens.accent, '#0f766e'),
+    bg: safeHex(resolvedTheme.tokens.canvas, '#f6f1e9'),
     badge: `/${decodedSlug}`,
     imageUrl: ogImageUrl,
     faviconUrl,
@@ -99,10 +101,11 @@ export default async function DynamicRootPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ lang?: string; rvcms_visual?: string }>;
+  searchParams: Promise<{ lang?: string; rvcms_visual?: string; rvcms_theme?: string }>;
 }) {
   const { slug } = await params;
-  const { lang, rvcms_visual } = await searchParams;
+  const sp = await searchParams;
+  const { lang, rvcms_visual, rvcms_theme } = sp;
   const activeLocale = lang === 'id' ? 'id' : 'en';
   const decodedSlug = decodeURIComponent(slug);
   const { isEnabled: isDraftPreview } = await draftMode();
@@ -143,16 +146,26 @@ export default async function DynamicRootPage({
     notFound();
   }
 
+  const siteTheme = await resolveSiteThemeForRequest(cms, {
+    searchParams: sp,
+    cookieHeader: cookieStore.toString(),
+    pageThemeOverride:
+      typeof pageDoc.themeOverride === 'string'
+        ? pageDoc.themeOverride
+        : undefined,
+  });
+
   const configuredHomeSlug =
     typeof settings.homePageSlug === 'string' && settings.homePageSlug.trim()
       ? settings.homePageSlug.trim().toLowerCase()
       : 'home';
   if (!isDraftPreview && decodedSlug.trim().toLowerCase() === configuredHomeSlug) {
-    if (rvcms_visual === '1') {
-      const target = lang
-        ? `/?lang=${encodeURIComponent(lang)}&rvcms_visual=1`
-        : '/?rvcms_visual=1';
-      redirect(target);
+    if (rvcms_visual === '1' || rvcms_theme) {
+      const qs = new URLSearchParams();
+      if (lang) qs.set('lang', lang);
+      if (rvcms_visual === '1') qs.set('rvcms_visual', '1');
+      if (rvcms_theme) qs.set('rvcms_theme', rvcms_theme);
+      redirect(`/?${qs.toString()}`);
     }
     permanentRedirect(lang ? `/?lang=${encodeURIComponent(lang)}` : '/');
   }
@@ -187,6 +200,7 @@ export default async function DynamicRootPage({
   return (
     <SiteShell
       settings={settings}
+      siteTheme={siteTheme}
       logoUrl={logoUrl}
       menuItems={navbarMenu?.items ?? []}
       activeLocale={activeLocale}
@@ -209,6 +223,7 @@ export default async function DynamicRootPage({
           blocks={sections}
           posts={postsRes?.docs ?? []}
           activeLocale={activeLocale}
+          siteTheme={siteTheme}
         />
       ) : (
         <article className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-8">

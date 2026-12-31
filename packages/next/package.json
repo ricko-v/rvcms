@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/next",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Next.js App Router integration for rvcms: REST route handlers, Local API, redirect proxy, SEO feeds, and multi-theme Admin UI.",
   "license": "MIT",
   "author": "ricko-v",
@@ -50,7 +50,16 @@
     "./visual-editing": {
       "types": "./dist/visual-editing/index.d.ts",
       "import": "./dist/visual-editing/index.js"
-    }
+    },
+    "./themes": {
+      "types": "./dist/themes/index.d.ts",
+      "import": "./dist/themes/index.js"
+    },
+    "./themes/client": {
+      "types": "./dist/themes/client.d.ts",
+      "import": "./dist/themes/client.js"
+    },
+    "./themes.css": "./dist/themes/themes.css"
   },
   "files": [
     "dist",

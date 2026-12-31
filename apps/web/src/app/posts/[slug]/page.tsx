@@ -1,4 +1,5 @@
 import { estimateReadingTimeMinutes } from '@rvcms/core';
+import { resolveSiteThemeForRequest } from '@rvcms/next/themes';
 import type { Metadata } from 'next';
 import { cookies, draftMode } from 'next/headers';
 import Link from 'next/link';
@@ -78,9 +79,10 @@ export async function generateMetadata({
           ? settings.tagline
           : undefined;
 
-  const [faviconUrl, customOgImageUrl] = await Promise.all([
+  const [faviconUrl, customOgImageUrl, resolvedTheme] = await Promise.all([
     resolveMediaUrl(cms, settings.favicon),
     resolveMediaUrl(cms, post.ogImage),
+    cms.getResolvedSiteTheme(),
   ]);
 
   return buildPageMetadata({
@@ -88,8 +90,8 @@ export async function generateMetadata({
     description,
     path: `/posts/${encodeURIComponent(decodedSlug)}`,
     siteName,
-    accent: safeHex(settings.primaryColor, '#0f766e'),
-    bg: safeHex(settings.backgroundColor, '#f6f1e9'),
+    accent: safeHex(resolvedTheme.tokens.accent, '#0f766e'),
+    bg: safeHex(resolvedTheme.tokens.canvas, '#f6f1e9'),
     badge: category?.name ?? 'Article',
     imageUrl: customOgImageUrl ?? cover?.url ?? null,
     faviconUrl,
@@ -113,10 +115,11 @@ export default async function PostDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; rvcms_theme?: string }>;
 }) {
   const { slug } = await params;
-  const { lang } = await searchParams;
+  const sp = await searchParams;
+  const { lang } = sp;
   const activeLocale = lang === 'id' ? 'id' : 'en';
   const decodedSlug = decodeURIComponent(slug);
   const { isEnabled: isDraftPreview } = await draftMode();
@@ -127,7 +130,7 @@ export default async function PostDetailPage({
     cookieStore.get(cms.config.auth.cookieName)?.value ?? null;
   const reqCtx = await cms.auth.resolveRequestContext({ sessionToken });
 
-  const [settings, frontendMenus, result] = await Promise.all([
+  const [settings, frontendMenus, result, siteTheme] = await Promise.all([
     cms.getGlobal('site_settings', {
       req: { user: null, overrideAccess: true },
       locale: activeLocale,
@@ -144,6 +147,10 @@ export default async function PostDetailPage({
       },
       { req: { user: null, overrideAccess: isDraftPreview } },
     ),
+    resolveSiteThemeForRequest(cms, {
+      searchParams: sp,
+      cookieHeader: cookieStore.toString(),
+    }),
   ]);
 
   const post = result.docs[0];
@@ -200,6 +207,7 @@ export default async function PostDetailPage({
   return (
     <SiteShell
       settings={settings}
+      siteTheme={siteTheme}
       logoUrl={logoUrl}
       menuItems={navbarMenu?.items ?? []}
       activeLocale={activeLocale}

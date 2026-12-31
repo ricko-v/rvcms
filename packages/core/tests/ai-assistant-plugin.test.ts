@@ -870,4 +870,73 @@ describe('aiAssistantPlugin', () => {
 
     await cms.close();
   });
+
+  it('generates and sanitizes a site theme proposal via POST /generate-theme', async () => {
+    const themeAiPlugin = aiAssistantPlugin({
+      provider: 'custom',
+      model: 'mock-designer',
+      complete: async () =>
+        JSON.stringify({
+          themeId: 'boutique-commerce',
+          rationale: 'Warm espresso palette suits a specialty coffee roaster.',
+          customization: {
+            accent: '#7c2d12',
+            canvas: '#faf7f2',
+            radius: 10,
+            headerStyle: 'centered',
+            sectionLayout: 'editorial-rows',
+            colorMode: 'not-a-real-mode',
+          },
+        }),
+    });
+
+    const cms = createRVCMS(
+      defineConfig({
+        db: new MemoryDatabaseAdapter(),
+        plugins: [themeAiPlugin],
+      }),
+    );
+    await cms.init();
+
+    const route = themeAiPlugin.routes!.find((r) => r.path === '/generate-theme')!;
+    const res = await route.handler(
+      makeRouteCtx(cms, 'POST', '/generate-theme', {
+        prompt: 'Warm minimalist Japanese coffee roaster',
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      themeId: string;
+      rationale?: string;
+      customization: Record<string, unknown>;
+    };
+    expect(body.themeId).toBe('boutique-commerce');
+    expect(body.rationale).toContain('coffee roaster');
+    expect(body.customization).toMatchObject({
+      accent: '#7c2d12',
+      canvas: '#faf7f2',
+      radius: 10,
+      headerStyle: 'centered',
+      sectionLayout: 'editorial-rows',
+    });
+    expect(body.customization.colorMode).toBeUndefined();
+
+    // Viewer denied with 403
+    const viewerRes = route.handler({
+      ...makeRouteCtx(cms, 'POST', '/generate-theme', { prompt: 'Test' }),
+      req: {
+        user: {
+          id: 'v1',
+          email: 'v@rvcms.dev',
+          name: 'Viewer',
+          role: 'viewer',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    });
+    await expect(viewerRes).rejects.toMatchObject({ statusCode: 403 });
+
+    await cms.close();
+  });
 });

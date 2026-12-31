@@ -89,6 +89,8 @@ function renderMenuIcon(name?: string): ReactNode {
       return <SafetyCertificateOutlined />;
     case 'menu':
       return <MenuOutlined />;
+    case 'skin':
+      return <SkinOutlined />;
     case 'history':
       return <HistoryOutlined />;
     case 'key':
@@ -331,6 +333,9 @@ export function AdminShell({
           : []),
         ...(canSys('menus')
           ? [{ key: '/menus', icon: <MenuOutlined />, label: 'Menus' }]
+          : []),
+        ...(canSys('theme')
+          ? [{ key: '/themes', icon: <SkinOutlined />, label: 'Site Themes' }]
           : []),
         ...(canSys('forms')
           ? [{ key: '/forms', icon: <FormOutlined />, label: 'Forms' }]

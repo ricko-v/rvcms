@@ -1,3 +1,4 @@
+import { resolveSiteThemeForRequest } from '@rvcms/next/themes';
 import type { Metadata } from 'next';
 import { cookies, draftMode } from 'next/headers';
 import Link from 'next/link';
@@ -68,15 +69,18 @@ export async function generateMetadata({
       ? homePageDoc.excerpt.trim()
       : tagline;
 
-  const faviconUrl = await resolveMediaUrl(cms, settings.favicon);
+  const [faviconUrl, resolvedTheme] = await Promise.all([
+    resolveMediaUrl(cms, settings.favicon),
+    cms.getResolvedSiteTheme(),
+  ]);
 
   return buildPageMetadata({
     title,
     description,
     path: '/',
     siteName,
-    accent: safeHex(settings.primaryColor, '#0f766e'),
-    bg: safeHex(settings.backgroundColor, '#f6f1e9'),
+    accent: safeHex(resolvedTheme.tokens.accent, '#0f766e'),
+    bg: safeHex(resolvedTheme.tokens.canvas, '#f6f1e9'),
     badge: activeLocale.toUpperCase(),
     faviconUrl,
     type: 'website',
@@ -91,9 +95,10 @@ interface PopulatedMedia {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; rvcms_theme?: string }>;
 }) {
-  const { lang } = await searchParams;
+  const sp = await searchParams;
+  const { lang } = sp;
   const activeLocale = lang === 'id' ? 'id' : 'en';
   const { isEnabled: isDraftPreview } = await draftMode();
   const cms = await getCMS();
@@ -149,6 +154,14 @@ export default async function HomePage({
   const homePageDoc = publishedPages.find(
     (p) => String(p.slug ?? '').trim().toLowerCase() === configuredHomeSlug,
   );
+  const siteTheme = await resolveSiteThemeForRequest(cms, {
+    searchParams: sp,
+    cookieHeader: cookieStore.toString(),
+    pageThemeOverride:
+      typeof homePageDoc?.themeOverride === 'string'
+        ? homePageDoc.themeOverride
+        : undefined,
+  });
   const homeSections = Array.isArray(homePageDoc?.sections)
     ? (homePageDoc.sections as Array<{ blockType?: string; [k: string]: unknown }>)
     : [];
@@ -178,6 +191,7 @@ export default async function HomePage({
     return (
       <SiteShell
         settings={settings}
+        siteTheme={siteTheme}
         logoUrl={logoUrl}
         menuItems={navbarMenu?.items ?? []}
         activeLocale={activeLocale}
@@ -201,6 +215,7 @@ export default async function HomePage({
             blocks={homeSections}
             posts={posts.docs}
             activeLocale={activeLocale}
+            siteTheme={siteTheme}
           />
         ) : (
           <article className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-8">
@@ -225,6 +240,7 @@ export default async function HomePage({
   return (
     <SiteShell
       settings={settings}
+      siteTheme={siteTheme}
       logoUrl={logoUrl}
       menuItems={navbarMenu?.items ?? []}
       activeLocale={activeLocale}

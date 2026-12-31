@@ -8,6 +8,8 @@ import {
 import type { RequestContext, UserRole } from '../types/access.js';
 import type { BlockDefinition, FieldDefinition } from '../types/fields.js';
 import type { RVCMSPlugin } from '../types/plugin.js';
+import type { SiteThemeCustomization } from '../types/site-theme.js';
+import { sanitizeSiteThemeCustomization } from '../themes/define-theme.js';
 import { definePlugin } from './define-plugin.js';
 import { extractPlainTextForReadingTime } from './reading-time-plugin.js';
 import {
@@ -86,6 +88,14 @@ export interface AiGenerateBlocksResult {
   blocks: Array<Record<string, unknown>>;
   suggestedTitle?: string;
   suggestedExcerpt?: string;
+  provider: string;
+  model: string;
+}
+
+export interface AiGenerateThemeResult {
+  themeId: string;
+  customization: SiteThemeCustomization;
+  rationale?: string;
   provider: string;
   model: string;
 }
@@ -1418,6 +1428,114 @@ export function aiAssistantPlugin(
             blocks: sanitized,
             ...(suggestedTitle ? { suggestedTitle } : {}),
             ...(suggestedExcerpt ? { suggestedExcerpt } : {}),
+            provider: provider.kind,
+            model: provider.model,
+          };
+          return Response.json(result);
+        },
+      },
+      {
+        method: 'POST',
+        path: '/generate-theme',
+        summary: 'Design a public site theme customization from a natural-language brief',
+        requireAuth: true,
+        handler: async ({ cms, request, req }) => {
+          assertAllowedRole(req);
+          checkRateLimit(req.user?.id);
+          const provider = requireProvider();
+          const body = await readJsonPayload(request);
+
+          const rawPrompt =
+            typeof body.prompt === 'string' ? body.prompt.trim() : '';
+          if (!rawPrompt) {
+            throw new ValidationError([
+              {
+                path: 'prompt',
+                message: 'Describe the brand or aesthetic style you want to generate.',
+              },
+            ]);
+          }
+          if (rawPrompt.length > maxInputChars) {
+            throw new ValidationError([
+              {
+                path: 'prompt',
+                message: `Prompt exceeds maximum length (${maxInputChars} characters).`,
+              },
+            ]);
+          }
+
+          const themes = cms.listSiteThemes();
+          const themeCatalog = themes.map((t) => ({
+            id: t.id,
+            name: t.name,
+            category: t.category,
+            description: t.description,
+          }));
+          const siteName =
+            typeof body.siteName === 'string'
+              ? body.siteName.trim().slice(0, 120)
+              : '';
+          const rawCurrentThemeId =
+            typeof body.currentThemeId === 'string'
+              ? body.currentThemeId.trim()
+              : '';
+          const safeCurrentThemeId = cms.config.siteThemeMap.has(
+            rawCurrentThemeId,
+          )
+            ? rawCurrentThemeId
+            : '';
+
+          const userPrompt = [
+            siteName ? `Site name: ${siteName}` : '',
+            safeCurrentThemeId ? `Current active theme: ${safeCurrentThemeId}` : '',
+            `Brand / style brief:\n${rawPrompt}`,
+            `Available base themes:\n${JSON.stringify(themeCatalog, null, 2)}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+
+          const raw = await provider.complete({
+            systemPrompt: [
+              'You are a principal brand and UI systems designer for a headless CMS theme engine.',
+              'Return ONLY a valid JSON object matching this exact shape:',
+              '{ "themeId": "<id from available base themes>", "rationale": "<1 short sentence>", "customization": { "accent": "#hex", "canvas": "#hex", "surface": "#hex", "radius": 0-32, "fontPairing": "editorial|modern|technical|classic", "colorMode": "auto|light|dark", "headerStyle": "sticky|floating|centered|minimal|swiss-bar", "heroStyle": "editorial-grid|spotlight-dark|split-showcase|bold-brutalist|clean-centered|minimal-prose", "cardStyle": "elevated|glass|sharp|bordered|minimal", "sectionLayout": "classic-grid|bento|editorial-rows|swiss-grid|corporate-split|single-column" } }',
+              'Rules: (1) Ensure strong accessible contrast between canvas/surface and accent. (2) Choose the best matching base themeId and layout structure for the brand brief. (3) Return only JSON, no markdown prose.',
+            ].join(' '),
+            userPrompt,
+            jsonMode: true,
+          });
+
+          const parsed = parseAiJsonObject(raw);
+          const requestedId =
+            typeof parsed.themeId === 'string' ? parsed.themeId.trim() : '';
+          const resolvedThemeId = cms.config.siteThemeMap.has(requestedId)
+            ? requestedId
+            : safeCurrentThemeId
+              ? safeCurrentThemeId
+              : cms.config.defaultSiteTheme;
+          const targetTheme =
+            cms.config.siteThemeMap.get(resolvedThemeId) ?? themes[0]!;
+
+          const rawCustomization =
+            parsed.customization &&
+            typeof parsed.customization === 'object' &&
+            !Array.isArray(parsed.customization)
+              ? parsed.customization
+              : parsed;
+          const customization = sanitizeSiteThemeCustomization(
+            rawCustomization,
+            targetTheme,
+            false,
+          );
+          const rationale =
+            typeof parsed.rationale === 'string' && parsed.rationale.trim()
+              ? parsed.rationale.trim().slice(0, 240)
+              : undefined;
+
+          const result: AiGenerateThemeResult = {
+            themeId: targetTheme.id,
+            customization,
+            ...(rationale ? { rationale } : {}),
             provider: provider.kind,
             model: provider.model,
           };

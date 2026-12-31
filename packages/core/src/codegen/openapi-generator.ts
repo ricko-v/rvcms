@@ -1182,6 +1182,82 @@ export function generateOpenApiSpec(
     }
   }
 
+  paths['/site-themes'] = {
+    get: {
+      tags: ['Site Themes'],
+      summary: 'List registered public site themes and active theme state',
+      parameters: [
+        {
+          name: 'theme',
+          in: 'query',
+          description: 'Optional preview theme ID (admin/editor only).',
+          schema: { type: 'string' },
+        },
+      ],
+      responses: {
+        '200': {
+          description: 'Registered site themes, activeThemeId, customizationsByTheme, and resolved theme',
+        },
+      },
+    },
+    patch: {
+      tags: ['Site Themes'],
+      summary: 'Activate a public site theme or update per-theme customization',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                activeThemeId: { type: 'string' },
+                themeId: { type: 'string' },
+                customization: { type: 'object' },
+                resetCustomization: { type: 'boolean' },
+                resetAll: { type: 'boolean' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        '200': { description: 'Updated site theme state and resolved theme' },
+        '401': { description: 'Authentication required' },
+        '403': { description: 'Theme permission required' },
+      },
+    },
+  };
+
+  paths['/site-themes/import'] = {
+    post: {
+      tags: ['Site Themes'],
+      summary: 'Import a site theme preset JSON',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['themeId'],
+              properties: {
+                version: { type: 'number', example: 1 },
+                themeId: { type: 'string' },
+                customization: { type: 'object' },
+                activate: { type: 'boolean', default: true },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        '200': { description: 'Updated site theme state and resolved theme' },
+        '400': { description: 'Invalid preset payload' },
+        '401': { description: 'Authentication required' },
+        '403': { description: 'Theme permission required' },
+      },
+    },
+  };
+
   return {
     openapi: '3.1.0',
     info: {

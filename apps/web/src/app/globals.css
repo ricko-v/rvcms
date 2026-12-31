@@ -272,3 +272,122 @@ html {
   background-color: rgba(12, 10, 9, 0.56);
   backdrop-filter: blur(4px);
 }
+
+/* ============================================================================
+ * Public Site Theme System Overrides (v0.3.0)
+ * Driven by data-rvcms-theme & --rv-* CSS custom properties from @rvcms/next/themes.
+ * ============================================================================ */
+.rvcms-public[data-rvcms-theme]:not([data-rvcms-theme="editorial-paper"]) {
+  --pub-canvas: var(--rv-canvas);
+  --pub-surface: var(--rv-surface);
+  --pub-surface-alt: var(--rv-surface-alt);
+  --pub-surface-hover: var(--rv-surface-alt);
+  --pub-input-bg: var(--rv-canvas);
+  --pub-border: var(--rv-border);
+  --pub-border-subtle: var(--rv-border);
+  --pub-ink: var(--rv-ink);
+  --pub-muted: var(--rv-muted);
+  --pub-subtle: var(--rv-subtle);
+  --pub-dot: var(--rv-border);
+}
+
+.rvcms-public[data-rvcms-theme="editorial-paper"][data-rv-font="modern"],
+.rvcms-public[data-rvcms-theme][data-rv-font="modern"] {
+  --pub-display-font: var(--font-sans);
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-font="technical"] {
+  --pub-display-font: var(--font-mono);
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-font="classic"] {
+  --pub-display-font: var(--font-serif);
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.rvcms-public[data-rv-hero="spotlight-dark"] .rvcms-hero-grid {
+  background-color: var(--rv-surface);
+  background-image:
+    radial-gradient(
+      ellipse 65% 55% at 50% -10%,
+      color-mix(in srgb, var(--rv-accent) 32%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 45% 40% at 88% 85%,
+      rgba(99, 102, 241, 0.2),
+      transparent 70%
+    );
+}
+
+.rvcms-public[data-rv-hero="bold-brutalist"] .rvcms-hero-grid {
+  border-radius: 0;
+  border: 2px solid var(--rv-border);
+  background-image: none;
+  box-shadow: 8px 8px 0 var(--rv-border);
+}
+
+.rvcms-public[data-rv-card="sharp"] section article,
+.rvcms-public[data-rv-card="sharp"] section figure,
+.rvcms-public[data-rv-card="sharp"] .rvcms-cta-glow {
+  border-radius: 0;
+  border: 2px solid var(--rv-border);
+}
+
+.rvcms-public[data-rv-hero="minimal-prose"] .rvcms-hero-grid {
+  background-image: none;
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid var(--rv-border);
+  border-radius: 0;
+  box-shadow: none;
+  text-align: left;
+  padding-inline: 0;
+}
+
+/* Floating theme preview banner (matches @rvcms/next/themes.css) */
+.rv-theme-preview-banner {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: #111827;
+  color: #f9fafb;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.55);
+  font-size: 0.8rem;
+}
+
+.rv-theme-preview-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.rv-theme-preview-id {
+  opacity: 0.65;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.rv-theme-preview-exit {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rv-theme-preview-exit:hover {
+  background: rgba(255, 255, 255, 0.18);
+}

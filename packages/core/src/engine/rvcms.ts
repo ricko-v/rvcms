@@ -71,6 +71,17 @@ import type {
   GlobalAdminConfig,
   GlobalConfig,
 } from '../types/schema.js';
+import type {
+  ResolvedSiteTheme,
+  SiteThemeCustomization,
+  SiteThemePresetExport,
+  SiteThemeState,
+  SiteThemeSummary,
+} from '../types/site-theme.js';
+import {
+  resolveSiteTheme,
+  sanitizeSiteThemeCustomization,
+} from '../themes/define-theme.js';
 import { slugify } from '../utils/slugify.js';
 import {
   buildCollectionSchema,
@@ -84,6 +95,7 @@ interface CompiledCollectionSchemas {
 }
 
 export const ADMIN_SETTINGS_GLOBAL_KEY = '__rvcms_admin_settings';
+export const SITE_THEME_GLOBAL_KEY = '__rvcms_site_theme';
 
 const AUDIT_SKIP_COLLECTIONS = new Set([
   'sessions',
@@ -117,6 +129,7 @@ const SYSTEM_MENU_PERMISSION_MAP: Record<string, SystemPermissionKey> = {
   '/users': 'users',
   '/roles': 'roles',
   '/menus': 'menus',
+  '/themes': 'theme',
   '/activity': 'activity',
   '/api-keys': 'api_keys',
   '/api-docs': 'api_keys',
@@ -309,6 +322,7 @@ export interface SchemaSummary {
     provider: string;
   } | null;
   plugins: RVCMSPluginSummary[];
+  siteThemes: SiteThemeSummary[];
 }
 
 const DEFAULT_REQ_CONTEXT: RequestContext = {
@@ -648,6 +662,7 @@ export class RVCMS {
           }
         : null,
       plugins: this.getPluginSummaries(),
+      siteThemes: this.listSiteThemes(),
     };
   }
 
@@ -1318,6 +1333,245 @@ export class RVCMS {
     };
   }
 
+  listSiteThemes(): SiteThemeSummary[] {
+    return this.config.siteThemes;
+  }
+
+  async getSiteThemeState(): Promise<SiteThemeState> {
+    const stored = await this.db.getGlobal<{
+      activeThemeId?: unknown;
+      customizationsByTheme?: unknown;
+    }>(SITE_THEME_GLOBAL_KEY);
+    const candidate =
+      typeof stored?.activeThemeId === 'string'
+        ? stored.activeThemeId
+        : undefined;
+    const activeThemeId =
+      candidate && this.config.siteThemeMap.has(candidate)
+        ? candidate
+        : this.config.defaultSiteTheme;
+
+    const customizationsByTheme: Record<string, SiteThemeCustomization> = {};
+    if (
+      stored?.customizationsByTheme &&
+      typeof stored.customizationsByTheme === 'object' &&
+      !Array.isArray(stored.customizationsByTheme)
+    ) {
+      const rawMap = stored.customizationsByTheme as Record<string, unknown>;
+      for (const themeId of Object.keys(rawMap)) {
+        if (
+          themeId === '__proto__' ||
+          themeId === 'constructor' ||
+          themeId === 'prototype'
+        ) {
+          continue;
+        }
+        const themeDef = this.config.siteThemeMap.get(themeId);
+        if (!themeDef) continue;
+        const clean = sanitizeSiteThemeCustomization(
+          rawMap[themeId],
+          themeDef,
+          false,
+        );
+        if (Object.keys(clean).length > 0) {
+          customizationsByTheme[themeId] = clean;
+        }
+      }
+    }
+
+    return { activeThemeId, customizationsByTheme };
+  }
+
+  async getResolvedSiteTheme(
+    overrideThemeId?: string,
+    options?: { isPreview?: boolean },
+  ): Promise<ResolvedSiteTheme> {
+    const state = await this.getSiteThemeState();
+    const validOverride =
+      overrideThemeId && this.config.siteThemeMap.has(overrideThemeId)
+        ? overrideThemeId
+        : undefined;
+    const targetId = validOverride ?? state.activeThemeId;
+    const themeDef =
+      this.config.siteThemeMap.get(targetId) ??
+      this.config.siteThemeMap.get(this.config.defaultSiteTheme) ??
+      this.config.siteThemes[0]!;
+    return resolveSiteTheme(
+      themeDef,
+      state.customizationsByTheme[themeDef.id] ?? {},
+      validOverride ? (options?.isPreview ?? true) : false,
+    );
+  }
+
+  async updateSiteTheme(
+    input: {
+      activeThemeId?: string;
+      themeId?: string;
+      customization?: SiteThemeCustomization;
+      resetCustomization?: boolean;
+      resetAll?: boolean;
+    },
+    req?: RequestContext,
+  ): Promise<SiteThemeState> {
+    const existing = await this.getSiteThemeState();
+    let nextActiveThemeId = existing.activeThemeId;
+    const nextCustomizations: Record<string, SiteThemeCustomization> = {
+      ...existing.customizationsByTheme,
+    };
+
+    if (input.activeThemeId !== undefined) {
+      if (
+        !input.activeThemeId ||
+        !this.config.siteThemeMap.has(input.activeThemeId)
+      ) {
+        throw new ValidationError([
+          {
+            path: 'activeThemeId',
+            message: `Site theme "${input.activeThemeId}" does not exist.`,
+          },
+        ]);
+      }
+      nextActiveThemeId = input.activeThemeId;
+    }
+
+    const targetThemeId = input.themeId ?? nextActiveThemeId;
+    const targetTheme = this.config.siteThemeMap.get(targetThemeId);
+    if (!targetTheme) {
+      throw new ValidationError([
+        {
+          path: 'themeId',
+          message: `Site theme "${targetThemeId}" does not exist.`,
+        },
+      ]);
+    }
+
+    if (input.resetAll === true) {
+      for (const k of Object.keys(nextCustomizations)) {
+        delete nextCustomizations[k];
+      }
+      nextActiveThemeId = input.activeThemeId ?? this.config.defaultSiteTheme;
+    } else if (input.resetCustomization === true) {
+      delete nextCustomizations[targetThemeId];
+    } else if (input.customization !== undefined) {
+      const validated = sanitizeSiteThemeCustomization(
+        input.customization,
+        targetTheme,
+        true,
+      );
+      const prev = nextCustomizations[targetThemeId] ?? {};
+      const merged: SiteThemeCustomization = { ...prev, ...validated };
+
+      if (prev.customSettings || validated.customSettings) {
+        merged.customSettings = {
+          ...(prev.customSettings ?? {}),
+          ...(validated.customSettings ?? {}),
+        };
+      }
+
+      for (const key of Object.keys(merged) as Array<keyof SiteThemeCustomization>) {
+        if (merged[key] === null || merged[key] === undefined) {
+          delete merged[key];
+        }
+      }
+
+      if (Object.keys(merged).length > 0) {
+        nextCustomizations[targetThemeId] = merged;
+      } else {
+        delete nextCustomizations[targetThemeId];
+      }
+    }
+
+    await this.db.updateGlobal(SITE_THEME_GLOBAL_KEY, {
+      activeThemeId: nextActiveThemeId,
+      customizationsByTheme: nextCustomizations,
+    });
+
+    if (req) {
+      await this.recordAudit({
+        action: 'site_theme_change',
+        resource: 'site_theme',
+        req,
+        details: {
+          activeThemeId: nextActiveThemeId,
+          targetThemeId,
+          resetCustomization: Boolean(input.resetCustomization),
+          resetAll: Boolean(input.resetAll),
+        },
+      });
+    }
+
+    return {
+      activeThemeId: nextActiveThemeId,
+      customizationsByTheme: nextCustomizations,
+    };
+  }
+
+  async exportSiteThemePreset(
+    themeId?: string,
+  ): Promise<SiteThemePresetExport> {
+    const state = await this.getSiteThemeState();
+    const targetId = themeId ?? state.activeThemeId;
+    if (!this.config.siteThemeMap.has(targetId)) {
+      throw new ValidationError([
+        {
+          path: 'themeId',
+          message: `Site theme "${targetId}" does not exist.`,
+        },
+      ]);
+    }
+    return {
+      version: 1,
+      themeId: targetId,
+      customization: state.customizationsByTheme[targetId] ?? {},
+      exportedAt: new Date().toISOString(),
+    };
+  }
+
+  async importSiteThemePreset(
+    raw: unknown,
+    req?: RequestContext,
+  ): Promise<SiteThemeState> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new ValidationError([
+        { path: 'preset', message: 'Preset payload must be a JSON object.' },
+      ]);
+    }
+    const obj = raw as Record<string, unknown>;
+    const themeId = typeof obj.themeId === 'string' ? obj.themeId.trim() : '';
+    const targetTheme = this.config.siteThemeMap.get(themeId);
+    if (!targetTheme) {
+      throw new ValidationError([
+        {
+          path: 'themeId',
+          message: `Site theme "${themeId}" does not exist.`,
+        },
+      ]);
+    }
+    const customization = sanitizeSiteThemeCustomization(
+      obj.customization ?? {},
+      targetTheme,
+      true,
+    );
+    const activate = obj.activate !== false;
+    return this.updateSiteTheme(
+      {
+        ...(activate ? { activeThemeId: themeId } : {}),
+        themeId,
+        resetCustomization: true,
+      },
+      undefined,
+    ).then(() =>
+      this.updateSiteTheme(
+        {
+          ...(activate ? { activeThemeId: themeId } : {}),
+          themeId,
+          customization,
+        },
+        req,
+      ),
+    );
+  }
+
   private getCollection(slug: string): CollectionConfig {
     const col = this.config.collectionMap.get(slug);
     if (!col) {
@@ -1712,7 +1966,8 @@ export class RVCMS {
         { id: 'sys-users', label: 'Users', type: 'system', target: '/users', icon: 'team', order: 1, visibility: 'authenticated' },
         { id: 'sys-roles', label: 'Roles & Permissions', type: 'system', target: '/roles', icon: 'shield', order: 2, visibility: 'authenticated' },
         { id: 'sys-menus', label: 'Menus', type: 'system', target: '/menus', icon: 'menu', order: 3, visibility: 'authenticated' },
-        { id: 'sys-activity', label: 'Activity Log', type: 'system', target: '/activity', icon: 'history', order: 4, visibility: 'authenticated' },
+        { id: 'sys-themes', label: 'Themes', type: 'system', target: '/themes', icon: 'skin', order: 4, visibility: 'authenticated' },
+        { id: 'sys-activity', label: 'Activity Log', type: 'system', target: '/activity', icon: 'history', order: 5, visibility: 'authenticated' },
         { id: 'sys-api-keys', label: 'API Keys', type: 'system', target: '/api-keys', icon: 'key', order: 5, visibility: 'authenticated' },
         { id: 'sys-webhooks', label: 'Webhooks', type: 'system', target: '/webhooks', icon: 'webhook', order: 6, visibility: 'authenticated' },
         { id: 'sys-email', label: 'Email / SMTP', type: 'system', target: '/email', icon: 'mail', order: 7, visibility: 'authenticated' },

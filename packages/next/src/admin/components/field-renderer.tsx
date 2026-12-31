@@ -665,10 +665,13 @@ function MediaUrlFieldInput({
 }) {
   const [open, setOpen] = useState(false);
   const strVal = typeof value === 'string' ? value : '';
+  const trimmed = strVal.trim();
   const showPreview =
-    strVal.startsWith('/') ||
-    strVal.startsWith('http://') ||
-    strVal.startsWith('https://');
+    (trimmed.startsWith('/') &&
+      !trimmed.startsWith('//') &&
+      !trimmed.startsWith('/\\')) ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://');
 
   return (
     <div className="space-y-2">
@@ -688,7 +691,7 @@ function MediaUrlFieldInput({
       {showPreview && (
         <div className="flex items-center gap-2 rounded-lg border border-border bg-canvas/50 p-1.5">
           <img
-            src={strVal}
+            src={trimmed}
             alt="Preview"
             className="h-14 w-20 shrink-0 rounded object-cover"
           />
@@ -801,7 +804,7 @@ export function FieldRenderer({
       case 'text':
         if (
           field.admin?.component === 'media-url' ||
-          /^(imageUrl|mediaUrl|posterUrl|bannerImageUrl)$/i.test(field.name)
+          /^(imageUrl|mediaUrl|posterUrl|bannerImageUrl|avatarUrl|backgroundImageUrl|thumbnailUrl|logoUrl)$/i.test(field.name)
         ) {
           return (
             <MediaUrlFieldInput

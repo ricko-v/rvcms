@@ -221,17 +221,6 @@ export function buildConfig(): RVCMSConfig {
               'Slug of a published Page used as the custom homepage at "/".',
             admin: { placeholder: "home" },
           }),
-          field.text("primaryColor", {
-            defaultValue: "#0f766e",
-            description:
-              "Accent color (hex) for buttons, badges, and links on public pages.",
-            admin: { component: "color", placeholder: "#0f766e" },
-          }),
-          field.text("backgroundColor", {
-            defaultValue: "#f6f1e9",
-            description: "Page background color (hex) for public pages.",
-            admin: { component: "color", placeholder: "#f6f1e9" },
-          }),
           field.text("headerCtaLabel", {
             defaultValue: "Get Started",
             description:
@@ -257,24 +246,6 @@ export function buildConfig(): RVCMSConfig {
           }),
           field.media("favicon", {
             description: "Optional custom favicon for browser tabs.",
-          }),
-          field.select("fontPairing", {
-            defaultValue: "editorial",
-            options: [
-              {
-                label: "Editorial Serif (Instrument Serif + Jakarta)",
-                value: "editorial",
-              },
-              {
-                label: "Modern Geometric (Plus Jakarta Sans)",
-                value: "modern",
-              },
-              {
-                label: "Clean Technical (Jakarta + JetBrains Mono)",
-                value: "technical",
-              },
-            ],
-            description: "Typography style applied across public pages.",
           }),
           field.boolean("allowDarkMode", {
             defaultValue: true,

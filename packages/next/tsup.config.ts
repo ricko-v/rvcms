@@ -49,4 +49,34 @@ export default defineConfig([
     },
     external: ['react', 'react-dom', 'react/jsx-runtime'],
   },
+  {
+    entry: {
+      'themes/client': 'src/themes/client.tsx',
+    },
+    format: ['esm'],
+    dts: true,
+    sourcemap: true,
+    clean: false,
+    banner: {
+      js: '"use client";',
+    },
+    external: ['react', 'react-dom', 'react/jsx-runtime'],
+  },
+  {
+    entry: {
+      'themes/index': 'src/themes/index.tsx',
+    },
+    format: ['esm'],
+    dts: true,
+    sourcemap: true,
+    clean: false,
+    external: [
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      '@rvcms/core',
+      './client.js',
+      '../visual-editing/index.js',
+    ],
+  },
 ]);

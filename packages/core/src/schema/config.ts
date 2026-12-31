@@ -1,5 +1,7 @@
 import { ConfigError } from '../errors.js';
 import { normalizePluginRoutePath } from '../plugins/define-plugin.js';
+import { DEFAULT_SITE_THEMES } from '../themes/built-in-themes.js';
+import { defineTheme } from '../themes/define-theme.js';
 import type {
   AdminThemePreset,
   ResolvedConfig,
@@ -12,6 +14,7 @@ import type {
   RVCMSPluginHttpMethod,
 } from '../types/plugin.js';
 import type { CollectionConfig, GlobalConfig } from '../types/schema.js';
+import type { RVCMSSiteTheme } from '../types/site-theme.js';
 import {
   SYSTEM_COLLECTION_SLUGS,
   SYSTEM_COLLECTIONS,
@@ -336,6 +339,29 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
     };
   }
 
+  const siteThemeMap = new Map<string, RVCMSSiteTheme>(
+    DEFAULT_SITE_THEMES.map((t) => [t.id, t]),
+  );
+  if (workingConfig.themes !== undefined) {
+    const seenUserThemeIds = new Set<string>();
+    for (const rawTheme of workingConfig.themes) {
+      const validated = defineTheme(rawTheme);
+      if (seenUserThemeIds.has(validated.id)) {
+        throw new ConfigError(`Duplicate site theme id "${validated.id}".`);
+      }
+      seenUserThemeIds.add(validated.id);
+      siteThemeMap.set(validated.id, validated);
+    }
+  }
+  const defaultSiteTheme =
+    workingConfig.defaultSiteTheme ?? 'editorial-paper';
+  if (!siteThemeMap.has(defaultSiteTheme)) {
+    throw new ConfigError(
+      `defaultSiteTheme "${defaultSiteTheme}" does not match any registered site theme.`,
+    );
+  }
+  const siteThemes = Array.from(siteThemeMap.values());
+
   return {
     collections,
     globals,
@@ -348,6 +374,9 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
     webhookFetch: workingConfig.webhookFetch,
     allowPrivateWebhookUrls: workingConfig.allowPrivateWebhookUrls === true,
     plugins,
+    siteThemes,
+    siteThemeMap,
+    defaultSiteTheme,
     admin: {
       basePath: workingConfig.admin?.basePath ?? '/admin',
       branding: {

@@ -52,8 +52,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.2.0');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.2.0');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.3.0');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.3.0');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
@@ -77,39 +77,29 @@ describe('create-rvcms', () => {
     expect(draftEnable).toContain('sanitizeRelativeRedirect');
 
     expect(existsSync(join(target, 'src/components/landing-blocks.tsx'))).toBe(true);
-    expect(existsSync(join(target, 'src/components/gallery-lightbox.tsx'))).toBe(true);
-    expect(existsSync(join(target, 'src/components/dynamic-form-embed.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/[slug]/page.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/posts/[slug]/page.tsx'))).toBe(true);
 
     const layout = await readFile(join(target, 'src/app/layout.tsx'), 'utf8');
+    expect(layout).toContain("import '@rvcms/next/themes.css';");
     expect(layout).toContain('Instrument_Serif');
     expect(layout).toContain('Plus_Jakarta_Sans');
     expect(layout).toContain('JetBrains_Mono');
     expect(layout).toContain("'--accent': accent");
     expect(layout).toContain("'--bg': bg");
-    expect(layout).toContain("getGlobal('site_settings'");
+    expect(layout).toContain('getResolvedSiteTheme()');
     expect(layout).toContain('VisualEditingBridge');
-
-    const globalsCss = await readFile(join(target, 'src/app/globals.css'), 'utf8');
-    expect(globalsCss).toContain('.rv-hero');
-    expect(globalsCss).toContain('.rv-cta-banner');
-    expect(globalsCss).toContain('.rv-pricing-featured');
-    expect(globalsCss).toContain('.rv-faq-details');
-    expect(globalsCss).toContain(':user-invalid');
-
-    const lightbox = await readFile(
-      join(target, 'src/components/gallery-lightbox.tsx'),
-      'utf8',
-    );
-    expect(lightbox).toContain("closedby: 'any'");
-    expect(lightbox).toContain('HTMLDialogElement.prototype');
 
     const landingBlocks = await readFile(
       join(target, 'src/components/landing-blocks.tsx'),
       'utf8',
     );
-    expect(landingBlocks).toContain('rvcmsBlockProps');
+    expect(landingBlocks).toContain('RVCMSBlockRenderer');
+    expect(landingBlocks).toContain("from '@rvcms/next/themes'");
+
+    const homePage = await readFile(join(target, 'src/app/page.tsx'), 'utf8');
+    expect(homePage).toContain('RVCMSThemeShell');
+    expect(homePage).toContain('resolveSiteThemeForRequest');
 
     const landingCfg = await readFile(join(target, 'src/cms/rvcms.config.ts'), 'utf8');
     const expectedBlocks = [
@@ -128,10 +118,11 @@ describe('create-rvcms', () => {
     ];
     for (const blockType of expectedBlocks) {
       expect(landingCfg).toContain(`type: '${blockType}'`);
-      expect(landingBlocks).toContain(`case '${blockType}':`);
     }
-    expect(landingCfg).toContain("field.text('accentColor'");
-    expect(landingCfg).toContain("field.text('backgroundColor'");
+    expect(landingCfg).toContain("field.text('avatarUrl'");
+    expect(landingCfg).toContain("field.text('backgroundImageUrl'");
+    expect(landingCfg).not.toContain("field.text('accentColor'");
+    expect(landingCfg).not.toContain("field.text('backgroundColor'");
     expect(landingCfg).toContain('seoFieldsPlugin()');
     expect(landingCfg).toContain('readingTimePlugin()');
     expect(landingCfg).toContain('aiAssistantPlugin()');
@@ -160,8 +151,8 @@ describe('create-rvcms', () => {
     expect(config).toContain('postgresAdapter');
     expect(config).toContain('s3StorageAdapter');
     expect(config).toContain('createSmtpFromEnv');
-    expect(config).toContain("field.text('accentColor'");
-    expect(config).toContain("field.text('backgroundColor'");
+    expect(config).not.toContain("field.text('accentColor'");
+    expect(config).not.toContain("field.text('backgroundColor'");
     expect(config).toContain('seoFieldsPlugin()');
     expect(config).toContain('readingTimePlugin()');
     expect(config).toContain('aiAssistantPlugin()');
@@ -178,8 +169,8 @@ describe('create-rvcms', () => {
     expect(existsSync(join(minDir, 'src/app/page.tsx'))).toBe(true);
     expect(existsSync(join(minDir, 'src/app/[slug]/page.tsx'))).toBe(false);
     const minCfg = await readFile(join(minDir, 'src/cms/rvcms.config.ts'), 'utf8');
-    expect(minCfg).toContain("field.text('accentColor'");
-    expect(minCfg).toContain("field.text('backgroundColor'");
+    expect(minCfg).not.toContain("field.text('accentColor'");
+    expect(minCfg).not.toContain("field.text('backgroundColor'");
   });
 
   it('rejects non-empty directories without --force and invalid flag values', async () => {

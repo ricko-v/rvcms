@@ -5,6 +5,7 @@ import type {
 } from './adapters.js';
 import type { RVCMSPlugin } from './plugin.js';
 import type { CollectionConfig, GlobalConfig } from './schema.js';
+import type { RVCMSSiteTheme } from './site-theme.js';
 
 export type AdminThemeAlgorithm = 'light' | 'dark' | 'compact';
 
@@ -107,6 +108,16 @@ export interface RVCMSConfig {
    * or mount custom REST API routes under /api/cms/plugins/<pluginName>/*.
    */
   plugins?: RVCMSPlugin[];
+  /**
+   * Additional or overridden public site themes (WordPress-style Themes gallery).
+   * Built-in DEFAULT_SITE_THEMES are always included unless overridden by ID.
+   */
+  themes?: RVCMSSiteTheme[];
+  /**
+   * Default active public site theme ID when none has been selected in the database.
+   * Defaults to 'editorial-paper'.
+   */
+  defaultSiteTheme?: string;
 }
 
 export interface ResolvedSchema {
@@ -116,6 +127,7 @@ export interface ResolvedSchema {
   globalMap: ReadonlyMap<string, GlobalConfig>;
   localization?: ResolvedLocalizationConfig;
   plugins?: RVCMSPlugin[];
+  siteThemes?: RVCMSSiteTheme[];
 }
 
 export interface ResolvedConfig extends ResolvedSchema {
@@ -128,4 +140,7 @@ export interface ResolvedConfig extends ResolvedSchema {
   webhookFetch?: typeof fetch;
   allowPrivateWebhookUrls: boolean;
   plugins: RVCMSPlugin[];
+  siteThemes: RVCMSSiteTheme[];
+  siteThemeMap: ReadonlyMap<string, RVCMSSiteTheme>;
+  defaultSiteTheme: string;
 }

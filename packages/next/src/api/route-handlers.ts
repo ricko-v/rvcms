@@ -20,6 +20,7 @@ import {
   type MenuLocation,
   type RequestContext,
   type RVCMS,
+  type SiteThemeCustomization,
   type SystemPermissionKey,
   type UserRole,
   type WhereClause,
@@ -64,6 +65,15 @@ function jsonResponse(
     status,
     headers: resHeaders,
   });
+}
+
+async function safeRevalidateSiteLayout(): Promise<void> {
+  try {
+    const cache = await import('next/cache');
+    cache.revalidatePath('/', 'layout');
+  } catch {
+    // No-op outside a Next.js App Router runtime (e.g. unit tests)
+  }
 }
 
 function errorResponse(error: unknown): Response {
@@ -1048,6 +1058,92 @@ export function createRVCMSRouteHandlers(
           reqCtx,
         );
         return jsonResponse(result);
+      }
+
+      // Public site theme gallery & per-theme customizer routes (WordPress-style Themes)
+      if (first === 'site-themes') {
+        if (method === 'GET' && segments.length === 1) {
+          const canPreview =
+            reqCtx.user !== null &&
+            (reqCtx.user.role === 'admin' || reqCtx.user.role === 'editor');
+          const requestedPreview = canPreview
+            ? url.searchParams.get('theme')?.trim() || undefined
+            : undefined;
+          const [state, resolved] = await Promise.all([
+            cms.getSiteThemeState(),
+            cms.getResolvedSiteTheme(requestedPreview),
+          ]);
+          return jsonResponse({
+            themes: cms.listSiteThemes(),
+            ...state,
+            resolved,
+          });
+        }
+
+        if (
+          method === 'GET' &&
+          second === 'export' &&
+          segments.length === 2
+        ) {
+          await requireSystemPermission(cms, reqCtx, 'theme');
+          const themeId = url.searchParams.get('theme')?.trim() || undefined;
+          const preset = await cms.exportSiteThemePreset(themeId);
+          return jsonResponse(preset, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        if (
+          (method === 'PATCH' || method === 'PUT') &&
+          segments.length === 1
+        ) {
+          await requireSystemPermission(cms, reqCtx, 'theme');
+          const body = await readJsonBody(request);
+          const state = await cms.updateSiteTheme(
+            {
+              ...(typeof body.activeThemeId === 'string'
+                ? { activeThemeId: body.activeThemeId }
+                : {}),
+              ...(typeof body.themeId === 'string'
+                ? { themeId: body.themeId }
+                : {}),
+              ...(body.customization &&
+              typeof body.customization === 'object' &&
+              !Array.isArray(body.customization)
+                ? {
+                    customization: body.customization as SiteThemeCustomization,
+                  }
+                : {}),
+              ...(body.resetCustomization === true
+                ? { resetCustomization: true }
+                : {}),
+              ...(body.resetAll === true ? { resetAll: true } : {}),
+            },
+            reqCtx,
+          );
+          const resolved = await cms.getResolvedSiteTheme();
+          await safeRevalidateSiteLayout();
+          return jsonResponse({
+            themes: cms.listSiteThemes(),
+            ...state,
+            resolved,
+          });
+        }
+
+        if (
+          method === 'POST' &&
+          second === 'import' &&
+          segments.length === 2
+        ) {
+          await requireSystemPermission(cms, reqCtx, 'theme');
+          const body = await readJsonBody(request);
+          const state = await cms.importSiteThemePreset(body, reqCtx);
+          const resolved = await cms.getResolvedSiteTheme();
+          await safeRevalidateSiteLayout();
+          return jsonResponse({
+            themes: cms.listSiteThemes(),
+            ...state,
+            resolved,
+          });
+        }
       }
 
       // Auth routes

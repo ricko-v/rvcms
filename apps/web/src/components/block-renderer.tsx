@@ -1,4 +1,6 @@
+import type { ResolvedSiteTheme } from '@rvcms/core';
 import { rvcmsBlockProps } from '@rvcms/next';
+import { safeThemeHref } from '@rvcms/next/themes';
 import Link from 'next/link';
 import { DynamicFormEmbed } from './dynamic-form-embed';
 import { GalleryLightbox, type GalleryItem } from './gallery-lightbox';
@@ -8,6 +10,25 @@ type BlockRecord = {
   blockType?: string;
   [key: string]: unknown;
 };
+
+function safeMediaUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function SectionHeader({
   eyebrow,
@@ -108,22 +129,23 @@ const COPY = {
 } as const;
 
 function localizeHref(href: string, activeLocale: string): string {
-  if (activeLocale !== 'id') return href;
-  if (!href.startsWith('/') && !href.startsWith('#')) return href;
-  if (href.startsWith('#')) return `/?lang=id${href}`;
+  const safe = safeThemeHref(href);
+  if (activeLocale !== 'id') return safe;
+  if (!safe.startsWith('/') && !safe.startsWith('#')) return safe;
+  if (safe.startsWith('#')) return `/?lang=id${safe}`;
   if (
-    href.startsWith('/admin') ||
-    href.startsWith('/api') ||
-    href === '/sitemap.xml' ||
-    href === '/rss.xml' ||
-    href.startsWith('/robots.txt')
+    safe.startsWith('/admin') ||
+    safe.startsWith('/api') ||
+    safe === '/sitemap.xml' ||
+    safe === '/rss.xml' ||
+    safe.startsWith('/robots.txt')
   ) {
-    return href;
+    return safe;
   }
-  const hashIdx = href.indexOf('#');
-  const hash = hashIdx >= 0 ? href.slice(hashIdx) : '';
-  const beforeHash = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
-  if (beforeHash.includes('lang=')) return href;
+  const hashIdx = safe.indexOf('#');
+  const hash = hashIdx >= 0 ? safe.slice(hashIdx) : '';
+  const beforeHash = hashIdx >= 0 ? safe.slice(0, hashIdx) : safe;
+  if (beforeHash.includes('lang=')) return safe;
   const sep = beforeHash.includes('?') ? '&' : '?';
   return `${beforeHash || '/'}${sep}lang=id${hash}`;
 }
@@ -132,12 +154,16 @@ export function BlockRenderer({
   blocks,
   posts = [],
   activeLocale = 'en',
+  siteTheme,
 }: {
   blocks: BlockRecord[];
   posts?: Array<Record<string, unknown>>;
   activeLocale?: string;
+  siteTheme?: ResolvedSiteTheme;
 }) {
   const t = activeLocale === 'id' ? COPY.id : COPY.en;
+  const heroStyle = siteTheme?.layout.heroStyle ?? 'editorial-grid';
+  const sectionLayout = siteTheme?.layout.sectionLayout ?? 'classic-grid';
   const seenCounts = new Map<string, number>();
   const getAnchorId = (blockType?: string): string | undefined => {
     if (!blockType) return undefined;
@@ -158,6 +184,221 @@ export function BlockRenderer({
           case 'hero': {
             const ctaUrl =
               typeof block.ctaUrl === 'string' ? block.ctaUrl.trim() : '';
+            const heroImageUrl = safeMediaUrl(block.imageUrl);
+            const heroImageAlt =
+              typeof block.imageAlt === 'string' && block.imageAlt.trim()
+                ? block.imageAlt.trim()
+                : String(block.headline ?? 'Hero visual');
+
+            if (heroStyle === 'bold-brutalist') {
+              return (
+                <section
+                  key={key}
+                  id={sectionId}
+                  className="rvcms-hero-grid scroll-mt-24 grid gap-8 border-2 border-[var(--pub-border)] bg-[var(--pub-surface)] p-8 text-left shadow-[8px_8px_0_var(--pub-border)] lg:grid-cols-12 lg:items-end lg:p-14"
+                >
+                  <div className="lg:col-span-8">
+                    {typeof block.badge === 'string' && block.badge.trim() && (
+                      <span className="inline-block bg-[var(--site-accent)] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-white">
+                        {block.badge}
+                      </span>
+                    )}
+                    <h1 className="rvcms-display mt-5 text-5xl font-bold uppercase leading-[0.95] tracking-tighter text-[var(--pub-ink)] sm:text-6xl lg:text-7xl">
+                      {String(block.headline ?? '')}
+                    </h1>
+                  </div>
+                  <div className="space-y-6 lg:col-span-4 lg:border-l-2 lg:border-[var(--pub-border)] lg:pl-8">
+                    {typeof block.subtitle === 'string' && block.subtitle.trim() && (
+                      <p className="text-base leading-relaxed text-[var(--pub-muted)]">
+                        {block.subtitle}
+                      </p>
+                    )}
+                    {ctaUrl && (
+                      <Link
+                        href={localizeHref(ctaUrl, activeLocale)}
+                        className="inline-flex items-center gap-2 bg-[var(--site-accent)] px-6 py-3.5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-white transition hover:opacity-90"
+                      >
+                        <span>{String(block.ctaLabel || t.getStarted)}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                  </div>
+                  {heroImageUrl && (
+                    <div className="overflow-hidden border-2 border-[var(--pub-border)] bg-[var(--pub-surface-alt)] lg:col-span-12">
+                      <img
+                        src={heroImageUrl}
+                        alt={heroImageAlt}
+                        className="aspect-[16/9] w-full object-cover"
+                      />
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            if (heroStyle === 'split-showcase') {
+              return (
+                <section
+                  key={key}
+                  id={sectionId}
+                  className="scroll-mt-24 grid items-center gap-10 rounded-lg border border-[var(--pub-border)] bg-[var(--pub-surface)] p-8 text-left sm:p-12 lg:grid-cols-12"
+                >
+                  <div className="space-y-5 lg:col-span-7">
+                    {typeof block.badge === 'string' && block.badge.trim() && (
+                      <span className="inline-block border-b border-[var(--site-accent)] pb-1 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--site-accent)]">
+                        {block.badge}
+                      </span>
+                    )}
+                    <h1 className="rvcms-display text-4xl font-normal leading-[1.06] tracking-tight text-[var(--pub-ink)] sm:text-5xl lg:text-6xl">
+                      {String(block.headline ?? '')}
+                    </h1>
+                    {typeof block.subtitle === 'string' && block.subtitle.trim() && (
+                      <p className="max-w-xl text-base leading-relaxed text-[var(--pub-muted)]">
+                        {block.subtitle}
+                      </p>
+                    )}
+                    {ctaUrl && (
+                      <Link
+                        href={localizeHref(ctaUrl, activeLocale)}
+                        className="inline-flex items-center gap-2 bg-[var(--site-accent)] px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-white transition hover:opacity-90"
+                      >
+                        <span>{String(block.ctaLabel || t.getStarted)}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                  </div>
+                  <div className="lg:col-span-5">
+                    {heroImageUrl ? (
+                      <div className="overflow-hidden rounded border border-[var(--pub-border)] bg-[var(--pub-surface-alt)]">
+                        <img
+                          src={heroImageUrl}
+                          alt={heroImageAlt}
+                          className="aspect-[4/3] w-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex aspect-[4/3] flex-col justify-between rounded border border-[var(--pub-border)] bg-[var(--pub-surface-alt)] p-6">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--site-accent)]">
+                          {siteTheme?.preview?.badge ?? 'Lookbook'}
+                        </span>
+                        <div className="space-y-2">
+                          <div className="h-3 w-1/3 rounded bg-[var(--site-accent)]/35" />
+                          <div className="h-7 w-4/5 rounded bg-[var(--pub-ink)]/80" />
+                          <div className="h-3 w-2/3 rounded bg-[var(--pub-subtle)]/30" />
+                        </div>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--pub-subtle)]">
+                          {t.heroMeta[0]}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              );
+            }
+
+            if (sectionLayout === 'corporate-split') {
+              return (
+                <section
+                  key={key}
+                  id={sectionId}
+                  className="scroll-mt-24 grid items-center gap-10 rounded-xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-8 text-left sm:p-12 lg:grid-cols-12"
+                >
+                  <div className="space-y-5 lg:col-span-7">
+                    {typeof block.badge === 'string' && block.badge.trim() && (
+                      <span className="inline-flex items-center gap-2 rounded-md bg-[var(--site-accent)]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--site-accent)]">
+                        {block.badge}
+                      </span>
+                    )}
+                    <h1 className="rvcms-display text-4xl font-bold leading-[1.08] tracking-tight text-[var(--pub-ink)] sm:text-5xl">
+                      {String(block.headline ?? '')}
+                    </h1>
+                    {typeof block.subtitle === 'string' && block.subtitle.trim() && (
+                      <p className="max-w-xl text-base leading-relaxed text-[var(--pub-muted)]">
+                        {block.subtitle}
+                      </p>
+                    )}
+                    {ctaUrl && (
+                      <Link
+                        href={localizeHref(ctaUrl, activeLocale)}
+                        className="inline-flex items-center gap-2 rounded-lg bg-[var(--site-accent)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+                      >
+                        <span>{String(block.ctaLabel || t.getStarted)}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                  </div>
+                  <aside className="rounded-xl border border-[var(--pub-border)] bg-[var(--pub-canvas)] p-6 lg:col-span-5">
+                    {heroImageUrl && (
+                      <div className="mb-4 overflow-hidden rounded-lg border border-[var(--pub-border)] bg-[var(--pub-surface-alt)]">
+                        <img
+                          src={heroImageUrl}
+                          alt={heroImageAlt}
+                          className="aspect-[16/10] w-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--site-accent)]">
+                      {activeLocale === 'id' ? 'Ringkasan Platform' : 'Platform Highlights'}
+                    </div>
+                    <ul className="mt-4 space-y-3 text-sm font-medium text-[var(--pub-ink)]">
+                      {t.heroMeta.map((label, hi) => (
+                        <li key={hi} className="flex items-center gap-2.5">
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--site-accent)]/15 text-xs font-bold text-[var(--site-accent)]">
+                            ✓
+                          </span>
+                          <span>{label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
+                </section>
+              );
+            }
+
+            if (heroStyle === 'minimal-prose') {
+              return (
+                <section
+                  key={key}
+                  id={sectionId}
+                  className="rvcms-hero-grid scroll-mt-24 border-b border-[var(--pub-border)] py-10 text-left"
+                >
+                  {typeof block.badge === 'string' && block.badge.trim() && (
+                    <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--site-accent)]">
+                      {block.badge}
+                    </div>
+                  )}
+                  <h1 className="rvcms-display mt-3 text-4xl font-normal leading-[1.1] tracking-tight text-[var(--pub-ink)] sm:text-5xl">
+                    {String(block.headline ?? '')}
+                  </h1>
+                  {typeof block.subtitle === 'string' && block.subtitle.trim() && (
+                    <p className="mt-4 max-w-2xl text-lg leading-relaxed text-[var(--pub-muted)]">
+                      {block.subtitle}
+                    </p>
+                  )}
+                  {ctaUrl && (
+                    <div className="mt-6">
+                      <Link
+                        href={localizeHref(ctaUrl, activeLocale)}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--site-accent)] underline underline-offset-4"
+                      >
+                        <span>{String(block.ctaLabel || t.getStarted)}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    </div>
+                  )}
+                  {heroImageUrl && (
+                    <div className="mt-8 overflow-hidden rounded-xl border border-[var(--pub-border)] bg-[var(--pub-surface-alt)]">
+                      <img
+                        src={heroImageUrl}
+                        alt={heroImageAlt}
+                        className="aspect-[16/9] w-full object-cover"
+                      />
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
             return (
               <section
                 key={key}
@@ -196,6 +437,16 @@ export function BlockRenderer({
                   )}
                 </div>
 
+                {heroImageUrl && (
+                  <div className="mx-auto mt-10 max-w-4xl overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface-alt)]">
+                    <img
+                      src={heroImageUrl}
+                      alt={heroImageAlt}
+                      className="aspect-[16/9] w-full object-cover"
+                    />
+                  </div>
+                )}
+
                 <div className="mx-auto mt-14 flex max-w-xl flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-[var(--pub-border-subtle)] pt-6 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--pub-subtle)]">
                   <span>{t.heroMeta[0]}</span>
                   <span aria-hidden="true" className="opacity-45">
@@ -222,29 +473,94 @@ export function BlockRenderer({
             return (
               <section key={key} id={sectionId} className="scroll-mt-24 space-y-10">
                 <SectionHeader eyebrow={t.capabilities} heading={heading} />
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((item, i) => (
+                <div
+                  className={
+                    sectionLayout === 'swiss-grid'
+                      ? 'grid border-2 border-[var(--pub-border)] sm:grid-cols-2 lg:grid-cols-3'
+                      : sectionLayout === 'editorial-rows'
+                        ? 'grid gap-x-10 sm:grid-cols-2'
+                        : sectionLayout === 'corporate-split'
+                          ? 'grid gap-5 sm:grid-cols-2'
+                          : sectionLayout === 'single-column'
+                            ? 'grid gap-0 divide-y divide-[var(--pub-border)] border-y border-[var(--pub-border)]'
+                            : 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3'
+                  }
+                >
+                  {items.map((item, i) => {
+                    const itemImageUrl = safeMediaUrl(item.imageUrl);
+                    const itemImageAlt =
+                      typeof item.imageAlt === 'string' && item.imageAlt.trim()
+                        ? item.imageAlt.trim()
+                        : String(item.title ?? '');
+                    return (
                     <article
                       key={i}
-                      className="group relative overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-6 shadow-[0_12px_30px_-24px_rgba(24,21,18,0.28)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--site-accent,#0f766e)]/45 sm:p-7"
+                      className={
+                        sectionLayout === 'bento'
+                          ? `group relative overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)]/80 p-7 backdrop-blur-md transition hover:border-[var(--site-accent)]/60 ${i === 0 ? 'lg:col-span-2 lg:p-9' : ''}`
+                          : sectionLayout === 'swiss-grid'
+                            ? 'border border-[var(--pub-border)] bg-[var(--pub-surface)] p-6 transition hover:bg-[var(--site-accent)]/5'
+                            : sectionLayout === 'editorial-rows'
+                              ? 'grid grid-cols-[auto_1fr] gap-x-5 border-t border-[var(--pub-border)] py-6'
+                              : sectionLayout === 'corporate-split'
+                                ? 'grid grid-cols-[auto_1fr] gap-x-4 rounded-xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-6'
+                                : sectionLayout === 'single-column'
+                                  ? 'py-5'
+                                  : 'group relative overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] p-6 shadow-[0_12px_30px_-24px_rgba(24,21,18,0.28)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--site-accent,#0f766e)]/45 sm:p-7'
+                      }
                     >
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-[var(--site-accent,#0f766e)] transition duration-300 group-hover:scale-x-100"
-                      />
-                      <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[var(--site-accent,#0f766e)]/25 bg-[var(--site-accent,#0f766e)]/10 px-2 font-mono text-xs font-semibold tabular-nums text-[var(--site-accent,#0f766e)]">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      <h3 className="mt-5 text-lg font-semibold tracking-tight text-[var(--pub-ink)]">
+                      {sectionLayout === 'classic-grid' && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-[var(--site-accent,#0f766e)] transition duration-300 group-hover:scale-x-100"
+                        />
+                      )}
+                      {itemImageUrl && (
+                        <div
+                          className={`mb-4 overflow-hidden rounded-xl border border-[var(--pub-border)] bg-[var(--pub-surface-alt)] ${
+                            sectionLayout === 'editorial-rows' ||
+                            sectionLayout === 'corporate-split'
+                              ? 'col-span-2'
+                              : ''
+                          }`}
+                        >
+                          <img
+                            src={itemImageUrl}
+                            alt={itemImageAlt}
+                            className="aspect-[16/10] w-full object-cover"
+                          />
+                        </div>
+                      )}
+                      {sectionLayout !== 'single-column' && (
+                        <span
+                          className={
+                            sectionLayout === 'editorial-rows'
+                              ? 'rvcms-display row-span-2 text-3xl text-[var(--site-accent)]'
+                              : `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[var(--site-accent,#0f766e)]/25 bg-[var(--site-accent,#0f766e)]/10 px-2 font-mono text-xs font-semibold tabular-nums text-[var(--site-accent,#0f766e)] ${sectionLayout === 'corporate-split' ? 'row-span-2' : ''}`
+                          }
+                        >
+                          {String(i + 1).padStart(2, '0')}
+                        </span>
+                      )}
+                      <h3
+                        className={`${
+                          sectionLayout === 'editorial-rows' ||
+                          sectionLayout === 'corporate-split' ||
+                          sectionLayout === 'single-column'
+                            ? 'mt-0'
+                            : 'mt-5'
+                        } ${sectionLayout === 'bento' && i === 0 ? 'text-2xl' : 'text-lg'} font-semibold tracking-tight text-[var(--pub-ink)]`}
+                      >
                         {String(item.title ?? '')}
                       </h3>
                       {typeof item.description === 'string' && (
-                        <p className="mt-2.5 text-sm leading-relaxed text-[var(--pub-muted)]">
+                        <p className="mt-2 text-sm leading-relaxed text-[var(--pub-muted)]">
                           {item.description}
                         </p>
                       )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             );
@@ -363,14 +679,22 @@ export function BlockRenderer({
                 id={sectionId}
                 aria-labelledby={faqHeadingId}
                 aria-label={faqHeadingId ? undefined : 'Frequently Asked Questions'}
-                className="mx-auto max-w-3xl scroll-mt-24 space-y-8"
+                className={
+                  sectionLayout === 'corporate-split'
+                    ? 'scroll-mt-24 grid gap-8 lg:grid-cols-12 lg:items-start'
+                    : 'mx-auto max-w-3xl scroll-mt-24 space-y-8'
+                }
               >
-                <SectionHeader
-                  eyebrow={t.questions}
-                  heading={heading}
-                  headingId={faqHeadingId}
-                />
-                <div className="divide-y divide-[var(--pub-border-subtle)] overflow-hidden rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.22)]">
+                <div className={sectionLayout === 'corporate-split' ? 'lg:col-span-4 lg:sticky lg:top-24 text-left' : ''}>
+                  <SectionHeader
+                    eyebrow={t.questions}
+                    heading={heading}
+                    headingId={faqHeadingId}
+                  />
+                </div>
+                <div
+                  className={`${sectionLayout === 'corporate-split' ? 'lg:col-span-8' : ''} divide-y divide-[var(--pub-border-subtle)] overflow-hidden rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.22)]`}
+                >
                   {items.map((item, i) => (
                     <details key={i} className="rvcms-faq-details group px-6 py-5">
                       <summary className="flex cursor-pointer items-center gap-3 text-left text-[15px] font-semibold text-[var(--pub-ink)] transition hover:text-[var(--site-accent,#0f766e)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--site-accent,#0f766e)]">
@@ -401,36 +725,85 @@ export function BlockRenderer({
           case 'cta': {
             const btnUrl =
               typeof block.buttonUrl === 'string' ? block.buttonUrl.trim() : '';
+            const bgImageUrl = safeMediaUrl(block.backgroundImageUrl);
+            const hasLightText =
+              sectionLayout !== 'single-column' || Boolean(bgImageUrl);
             return (
               <section
                 key={key}
                 id={sectionId}
-                className="rvcms-cta-glow scroll-mt-24 overflow-hidden rounded-[28px] px-6 py-16 text-center text-[#faf7f2] shadow-[0_28px_60px_-30px_rgba(24,21,18,0.65)] sm:px-12 sm:py-20"
+                className={
+                  sectionLayout === 'single-column'
+                    ? `relative scroll-mt-24 overflow-hidden rounded-xl border border-[var(--pub-border)] p-8 text-left ${
+                        bgImageUrl
+                          ? 'bg-[#181512] text-[#faf7f2]'
+                          : 'bg-[var(--pub-surface)]'
+                      }`
+                    : 'rvcms-cta-glow relative scroll-mt-24 overflow-hidden rounded-[28px] px-6 py-16 text-center text-[#faf7f2] shadow-[0_28px_60px_-30px_rgba(24,21,18,0.65)] sm:px-12 sm:py-20'
+                }
               >
-                <div className="mx-auto max-w-2xl">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#e7e2d9]/70">
-                    {t.ready}
-                  </div>
-                  <h2 className="rvcms-display mt-4 text-3xl font-normal leading-[1.1] tracking-tight sm:text-5xl">
-                    {String(block.heading ?? '')}
-                  </h2>
-                  {typeof block.description === 'string' &&
-                    block.description.trim() && (
-                      <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[#d6d0c6] sm:text-base">
-                        {block.description}
-                      </p>
-                    )}
-                  {btnUrl && (
-                    <div className="mt-9">
-                      <Link
-                        href={localizeHref(btnUrl, activeLocale)}
-                        className="inline-flex items-center gap-2 rounded-full bg-[var(--site-accent,#0f766e)] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_-12px_rgba(0,0,0,0.5)] transition duration-200 hover:-translate-y-0.5 hover:opacity-95"
-                      >
-                        <span>{String(block.buttonLabel || t.learnMore)}</span>
-                        <span aria-hidden="true">→</span>
-                      </Link>
+                {bgImageUrl && (
+                  <>
+                    <img
+                      src={bgImageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-black/65"
+                    />
+                  </>
+                )}
+                <div
+                  className={
+                    sectionLayout === 'swiss-grid'
+                      ? 'relative z-10 grid items-center gap-6 text-left lg:grid-cols-12'
+                      : sectionLayout === 'single-column'
+                        ? 'relative z-10 space-y-4'
+                        : 'relative z-10 mx-auto max-w-2xl'
+                  }
+                >
+                  <div className={sectionLayout === 'swiss-grid' ? 'lg:col-span-7' : ''}>
+                    <div
+                      className={`font-mono text-[11px] uppercase tracking-[0.22em] ${
+                        hasLightText
+                          ? 'text-[#e7e2d9]/75'
+                          : 'text-[var(--site-accent)]'
+                      }`}
+                    >
+                      {t.ready}
                     </div>
-                  )}
+                    <h2 className="rvcms-display mt-3 text-3xl font-normal leading-[1.1] tracking-tight sm:text-5xl">
+                      {String(block.heading ?? '')}
+                    </h2>
+                  </div>
+                  <div className={sectionLayout === 'swiss-grid' ? 'lg:col-span-5' : ''}>
+                    {typeof block.description === 'string' &&
+                      block.description.trim() && (
+                        <p
+                          className={`${sectionLayout === 'swiss-grid' ? 'mt-0' : 'mx-auto mt-4 max-w-xl'} text-sm leading-relaxed sm:text-base ${
+                            hasLightText
+                              ? 'text-[#d6d0c6]'
+                              : 'text-[var(--pub-muted)]'
+                          }`}
+                        >
+                          {block.description}
+                        </p>
+                      )}
+                    {btnUrl && (
+                      <div className="mt-7">
+                        <Link
+                          href={localizeHref(btnUrl, activeLocale)}
+                          className="inline-flex items-center gap-2 rounded-full bg-[var(--site-accent,#0f766e)] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_-12px_rgba(0,0,0,0.5)] transition duration-200 hover:-translate-y-0.5 hover:opacity-95"
+                        >
+                          <span>{String(block.buttonLabel || t.learnMore)}</span>
+                          <span aria-hidden="true">→</span>
+                        </Link>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
             );
@@ -486,8 +859,16 @@ export function BlockRenderer({
             return (
               <section key={key} id={sectionId} className="scroll-mt-24 space-y-10">
                 <SectionHeader eyebrow={t.editorial} heading={heading} />
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {slice.map((post) => {
+                <div
+                  className={
+                    sectionLayout === 'editorial-rows'
+                      ? 'grid gap-5 sm:grid-cols-2'
+                      : sectionLayout === 'single-column'
+                        ? 'grid gap-4'
+                        : 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3'
+                  }
+                >
+                  {slice.map((post, pi) => {
                     const postSlug = encodeURIComponent(
                       String(post.slug ?? post.id ?? ''),
                     );
@@ -495,6 +876,9 @@ export function BlockRenderer({
                       post.coverImage && typeof post.coverImage === 'object'
                         ? (post.coverImage as { url?: string; alt?: string })
                         : null;
+                    const coverUrl = cover?.url
+                      ? safeMediaUrl(cover.url)
+                      : null;
                     const category =
                       post.category && typeof post.category === 'object'
                         ? (post.category as { name?: string })
@@ -503,13 +887,27 @@ export function BlockRenderer({
                       <Link
                         key={String(post.id ?? postSlug)}
                         href={`/posts/${postSlug}?lang=${activeLocale}`}
-                        className="group flex flex-col overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.25)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--site-accent,#0f766e)]/60"
+                        className={
+                          sectionLayout === 'editorial-rows' && pi === 0
+                            ? 'group grid overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] transition hover:border-[var(--site-accent)]/60 sm:col-span-2 md:grid-cols-2'
+                            : sectionLayout === 'single-column'
+                              ? 'group flex flex-col gap-4 border-b border-[var(--pub-border)] py-5 transition hover:border-[var(--site-accent)] sm:flex-row sm:items-center'
+                              : 'group flex flex-col overflow-hidden rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.25)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--site-accent,#0f766e)]/60'
+                        }
                       >
-                        {cover?.url && (
-                          <div className="h-44 w-full overflow-hidden bg-[var(--pub-surface-alt)]">
+                        {coverUrl && (
+                          <div
+                            className={
+                              sectionLayout === 'single-column'
+                                ? 'h-28 w-full shrink-0 overflow-hidden rounded-lg bg-[var(--pub-surface-alt)] sm:w-44'
+                                : sectionLayout === 'editorial-rows' && pi === 0
+                                  ? 'h-64 w-full overflow-hidden bg-[var(--pub-surface-alt)] md:h-full'
+                                  : 'h-44 w-full overflow-hidden bg-[var(--pub-surface-alt)]'
+                            }
+                          >
                             <img
-                              src={cover.url}
-                              alt={String(cover.alt ?? post.title ?? '')}
+                              src={coverUrl}
+                              alt={String(cover?.alt ?? post.title ?? '')}
                               className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                             />
                           </div>
@@ -577,12 +975,20 @@ export function BlockRenderer({
                   <SectionHeader eyebrow={t.stats} heading={heading} />
                 )}
                 <div
-                  className={`grid ${colClass} divide-y divide-[var(--pub-border-subtle)] overflow-hidden rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.2)] sm:divide-x sm:divide-y-0`}
+                  className={
+                    sectionLayout === 'bento'
+                      ? `grid ${colClass} gap-4`
+                      : `grid ${colClass} divide-y divide-[var(--pub-border-subtle)] overflow-hidden rounded-3xl border border-[var(--pub-border)] bg-[var(--pub-surface)] shadow-[0_12px_30px_-24px_rgba(24,21,18,0.2)] sm:divide-x sm:divide-y-0`
+                  }
                 >
                   {items.map((item, i) => (
                     <div
                       key={i}
-                      className="flex flex-col items-center justify-center px-6 py-8 text-center"
+                      className={
+                        sectionLayout === 'bento'
+                          ? 'flex flex-col items-center justify-center rounded-2xl border border-[var(--pub-border)] bg-[var(--pub-surface)]/75 px-6 py-8 text-center backdrop-blur-md'
+                          : 'flex flex-col items-center justify-center px-6 py-8 text-center'
+                      }
                     >
                       <div className="rvcms-display text-4xl font-normal tracking-tight tabular-nums text-[var(--site-accent,#0f766e)] sm:text-5xl">
                         {String(item.value ?? '')}
@@ -618,6 +1024,7 @@ export function BlockRenderer({
                   {items.map((item, i) => {
                     const author = String(item.author ?? 'Anonymous');
                     const initial = author.trim().charAt(0).toUpperCase() || 'A';
+                    const avatarUrl = safeMediaUrl(item.avatarUrl);
                     return (
                       <figure
                         key={i}
@@ -633,9 +1040,17 @@ export function BlockRenderer({
                           {String(item.quote ?? '')}
                         </blockquote>
                         <figcaption className="mt-6 flex items-center gap-3 border-t border-[var(--pub-border-subtle)] pt-4">
-                          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--site-accent,#0f766e)]/15 font-mono text-xs font-semibold text-[var(--site-accent,#0f766e)]">
-                            {initial}
-                          </span>
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt={author}
+                              className="h-9 w-9 shrink-0 rounded-full border border-[var(--pub-border)] object-cover"
+                            />
+                          ) : (
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--site-accent,#0f766e)]/15 font-mono text-xs font-semibold text-[var(--site-accent,#0f766e)]">
+                              {initial}
+                            </span>
+                          )}
                           <div className="min-w-0">
                             <div className="truncate text-sm font-semibold text-[var(--pub-ink)]">
                               {author}
@@ -657,8 +1072,7 @@ export function BlockRenderer({
           }
 
           case 'split': {
-            const imageUrl =
-              typeof block.imageUrl === 'string' ? block.imageUrl.trim() : '';
+            const imageUrl = safeMediaUrl(block.imageUrl);
             const imageAlt =
               typeof block.imageAlt === 'string' && block.imageAlt.trim()
                 ? block.imageAlt.trim()
@@ -744,8 +1158,7 @@ export function BlockRenderer({
               : [];
             const items: GalleryItem[] = rawItems
               .map((it) => ({
-                imageUrl:
-                  typeof it.imageUrl === 'string' ? it.imageUrl.trim() : '',
+                imageUrl: safeMediaUrl(it.imageUrl) ?? '',
                 caption:
                   typeof it.caption === 'string' && it.caption.trim()
                     ? it.caption.trim()

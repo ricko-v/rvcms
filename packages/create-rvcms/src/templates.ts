@@ -15,8 +15,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     '@ant-design/icons': '^6.3.4',
     '@ant-design/nextjs-registry': '^1.3.0',
     '@rvcms/client': '^0.1.0',
-    '@rvcms/core': '^0.2.0',
-    '@rvcms/next': '^0.2.0',
+    '@rvcms/core': '^0.3.0',
+    '@rvcms/next': '^0.3.0',
     '@tiptap/extension-image': '^3.35.3',
     '@tiptap/react': '^3.35.3',
     '@tiptap/starter-kit': '^3.35.3',
@@ -248,14 +248,6 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
         fields: [
           field.text('siteName', { defaultValue: '${opts.projectName}' }),
           field.text('tagline', { defaultValue: 'Powered by rvcms + Next.js' }),
-          field.text('accentColor', {
-            defaultValue: '#0f766e',
-            admin: { component: 'color' },
-          }),
-          field.text('backgroundColor', {
-            defaultValue: '#f6f3ee',
-            admin: { component: 'color' },
-          }),
         ],
       },
     ],`;
@@ -344,14 +336,6 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
         fields: [
           field.text('siteName', { defaultValue: '${opts.projectName}' }),
           field.text('tagline', { defaultValue: 'Stories, guides, and release notes.' }),
-          field.text('accentColor', {
-            defaultValue: '#0f766e',
-            admin: { component: 'color' },
-          }),
-          field.text('backgroundColor', {
-            defaultValue: '#f6f3ee',
-            admin: { component: 'color' },
-          }),
         ],
       },
     ],`;
@@ -384,6 +368,18 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
           field.text('title', { required: true }),
           field.slug('slug', { from: 'title', required: true, unique: true }),
           field.textarea('excerpt', { rows: 2 }),
+          field.select('themeOverride', {
+            label: 'Theme Override (optional)',
+            admin: { position: 'sidebar' },
+            options: [
+              { label: 'Editorial Paper', value: 'editorial-paper' },
+              { label: 'SaaS Obsidian', value: 'saas-obsidian' },
+              { label: 'Boutique Commerce', value: 'boutique-commerce' },
+              { label: 'Swiss Studio', value: 'swiss-studio' },
+              { label: 'Clean Corporate', value: 'clean-corporate' },
+              { label: 'Minimal Writer', value: 'minimal-writer' },
+            ],
+          }),
           field.blocks('sections', {
             label: 'Page Sections',
             blocks: [
@@ -394,6 +390,8 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
                   field.text('badge', { label: 'Eyebrow Badge' }),
                   field.text('headline', { label: 'Headline', required: true }),
                   field.textarea('subtitle', { label: 'Subtitle', rows: 3 }),
+                  field.text('imageUrl', { label: 'Hero Image URL' }),
+                  field.text('imageAlt', { label: 'Hero Image Alt Text' }),
                   field.text('ctaLabel', { label: 'Button Label' }),
                   field.text('ctaUrl', { label: 'Button URL' }),
                 ],
@@ -408,6 +406,8 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
                     fields: [
                       field.text('title', { label: 'Title', required: true }),
                       field.textarea('description', { label: 'Description', rows: 2 }),
+                      field.text('imageUrl', { label: 'Image URL' }),
+                      field.text('imageAlt', { label: 'Image Alt Text' }),
                     ],
                   }),
                 ],
@@ -459,6 +459,7 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
                       field.textarea('quote', { label: 'Quote', rows: 3, required: true }),
                       field.text('author', { label: 'Author Name', required: true }),
                       field.text('role', { label: 'Role / Company' }),
+                      field.text('avatarUrl', { label: 'Avatar URL' }),
                     ],
                   }),
                 ],
@@ -561,6 +562,7 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
                 fields: [
                   field.text('heading', { label: 'Heading', required: true }),
                   field.textarea('description', { label: 'Description', rows: 2 }),
+                  field.text('backgroundImageUrl', { label: 'Background Image URL' }),
                   field.text('buttonLabel', { label: 'Button Label' }),
                   field.text('buttonUrl', { label: 'Button URL' }),
                 ],
@@ -613,14 +615,6 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
           field.text('siteName', { defaultValue: '${opts.projectName}' }),
           field.text('tagline', {
             defaultValue: 'Modular landing pages powered by rvcms.',
-          }),
-          field.text('accentColor', {
-            defaultValue: '#0f766e',
-            admin: { component: 'color' },
-          }),
-          field.text('backgroundColor', {
-            defaultValue: '#f6f1e9',
-            admin: { component: 'color' },
           }),
           field.text('homePageSlug', { defaultValue: 'home' }),
           field.text('headerCtaLabel', { defaultValue: 'Open Admin' }),
@@ -3804,14 +3798,55 @@ export function LandingBlocks({
 `;
 }
 
+function buildThemedLandingBlocks(): string {
+  return `import type { ResolvedSiteTheme } from '@rvcms/core';
+import {
+  RVCMSBlockRenderer,
+  type RVCMSBlockComponentOverrides,
+} from '@rvcms/next/themes';
+
+/**
+ * Override any of the 12 built-in page section blocks here for Level-2 theme customization.
+ * Example: hero: ({ block }) => <MyCustomHero {...block} />
+ */
+const blockOverrides: RVCMSBlockComponentOverrides = {};
+
+export function LandingBlocks({
+  sections,
+  theme,
+  posts = [],
+}: {
+  sections: unknown;
+  theme: ResolvedSiteTheme;
+  posts?: Array<Record<string, unknown>>;
+}) {
+  return (
+    <RVCMSBlockRenderer
+      blocks={sections}
+      theme={theme}
+      posts={posts}
+      components={blockOverrides}
+    />
+  );
+}
+`;
+}
+
 function buildLandingHomePage(): string {
-  return `import Link from 'next/link';
+  return `import { RVCMSThemeShell, resolveSiteThemeForRequest } from '@rvcms/next/themes';
+import { cookies } from 'next/headers';
 import { getCMS } from '@/cms/rvcms.config';
 import { LandingBlocks } from '@/components/landing-blocks';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ rvcms_theme?: string }>;
+}) {
+  const sp = await searchParams;
+  const cookieStore = await cookies();
   const cms = await getCMS();
   const settings = await cms.getGlobal('site_settings', {
     req: { user: null, overrideAccess: true },
@@ -3851,65 +3886,56 @@ export default async function HomePage() {
     ),
   ]);
   const homePage = pagesRes.docs[0];
+  const theme = await resolveSiteThemeForRequest(cms, {
+    searchParams: sp,
+    cookieHeader: cookieStore.toString(),
+    pageThemeOverride:
+      typeof homePage?.themeOverride === 'string'
+        ? homePage.themeOverride
+        : undefined,
+  });
 
   return (
-    <div className="rv-page">
-      <header className="rv-sticky-header">
-        <div className="rv-header-inner">
-          <Link href="/" className="rv-brand">
-            <span className="rv-brand-dot" aria-hidden="true" />
-            <span>{siteName}</span>
-          </Link>
-          {headerCtaLabel && headerCtaUrl ? (
-            <Link href={headerCtaUrl} className="rv-btn">
-              {headerCtaLabel} →
-            </Link>
-          ) : null}
-        </div>
-      </header>
-
-      <main className="rv-main">
-        {homePage ? (
-          <LandingBlocks sections={homePage.sections} posts={postsRes.docs} />
-        ) : (
-          <section className="rv-hero">
-            <div className="rv-hero-inner">
-              <span className="rv-badge">
-                <span className="rv-badge-dot" aria-hidden="true" />
-                <span>Modular Landing Template</span>
-              </span>
-              <h1 className="rv-hero-title">{siteName}</h1>
-              <p className="rv-hero-subtitle">
-                {tagline} Create and publish a Page with slug <code>{homeSlug}</code>{' '}
-                inside /admin to customize this homepage with 12 modular blocks.
-              </p>
-              <div className="rv-hero-actions">
-                <Link href="/admin" className="rv-btn rv-btn-lg">
-                  Build Homepage →
-                </Link>
-              </div>
+    <RVCMSThemeShell
+      theme={theme}
+      siteName={siteName}
+      tagline={tagline}
+      headerCtaLabel={headerCtaLabel ? \`\${headerCtaLabel} →\` : undefined}
+      headerCtaUrl={headerCtaUrl}
+      footerText={footerText}
+      enableVisualEditing={false}
+    >
+      {homePage ? (
+        <LandingBlocks sections={homePage.sections} theme={theme} posts={postsRes.docs} />
+      ) : (
+        <section className="rv-hero">
+          <div className="rv-hero-inner">
+            <span className="rv-badge">
+              <span className="rv-badge-dot" aria-hidden="true" />
+              <span>6 Built-in Themes · 12 Blocks</span>
+            </span>
+            <h1 className="rv-hero-title">{siteName}</h1>
+            <p className="rv-hero-subtitle">
+              {tagline} Create and publish a Page with slug <code>{homeSlug}</code>{' '}
+              inside /admin, or switch themes in /admin/themes.
+            </p>
+            <div className="rv-hero-actions">
+              <a href="/admin" className="rv-btn rv-btn-lg">
+                Build Homepage →
+              </a>
             </div>
-          </section>
-        )}
-      </main>
-
-      <footer className="rv-footer">
-        <div className="rv-footer-inner">
-          <span className="rv-brand" style={{ fontSize: '1.1rem' }}>
-            <span className="rv-brand-dot" aria-hidden="true" />
-            <span>{siteName}</span>
-          </span>
-          <p className="rv-footer-note">{footerText}</p>
-        </div>
-      </footer>
-    </div>
+          </div>
+        </section>
+      )}
+    </RVCMSThemeShell>
   );
 }
 `;
 }
 
 function buildLandingSlugPage(): string {
-  return `import Link from 'next/link';
+  return `import { RVCMSThemeShell, resolveSiteThemeForRequest } from '@rvcms/next/themes';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getCMS } from '@/cms/rvcms.config';
 import { LandingBlocks } from '@/components/landing-blocks';
@@ -3918,10 +3944,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function DynamicPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ rvcms_theme?: string }>;
 }) {
   const { slug } = await params;
+  const sp = await searchParams;
+  const cookieStore = await cookies();
   const cms = await getCMS();
   const [settings, res, postsRes] = await Promise.all([
     cms.getGlobal('site_settings', { req: { user: null, overrideAccess: true } }),
@@ -3950,37 +3980,31 @@ export default async function DynamicPage({
   const page = res.docs[0];
   if (!page) notFound();
 
+  const theme = await resolveSiteThemeForRequest(cms, {
+    searchParams: sp,
+    cookieHeader: cookieStore.toString(),
+    pageThemeOverride:
+      typeof page.themeOverride === 'string' ? page.themeOverride : undefined,
+  });
+
   const siteName = String(settings.siteName ?? 'rvcms Landing');
+  const tagline = String(settings.tagline ?? 'Modular landing pages powered by rvcms.');
   const footerText = String(
     settings.footerText ?? 'Built with rvcms — database-agnostic headless CMS for Next.js.',
   );
 
   return (
-    <div className="rv-page">
-      <header className="rv-sticky-header">
-        <div className="rv-header-inner">
-          <Link href="/" className="rv-brand">
-            <span className="rv-brand-dot" aria-hidden="true" />
-            <span>{siteName}</span>
-          </Link>
-          <Link href="/admin" className="rv-btn">Edit in Admin →</Link>
-        </div>
-      </header>
-
-      <main className="rv-main">
-        <LandingBlocks sections={page.sections} posts={postsRes.docs} />
-      </main>
-
-      <footer className="rv-footer">
-        <div className="rv-footer-inner">
-          <span className="rv-brand" style={{ fontSize: '1.1rem' }}>
-            <span className="rv-brand-dot" aria-hidden="true" />
-            <span>{siteName}</span>
-          </span>
-          <p className="rv-footer-note">{footerText}</p>
-        </div>
-      </footer>
-    </div>
+    <RVCMSThemeShell
+      theme={theme}
+      siteName={siteName}
+      tagline={tagline}
+      headerCtaLabel="Edit in Admin →"
+      headerCtaUrl="/admin"
+      footerText={footerText}
+      enableVisualEditing={false}
+    >
+      <LandingBlocks sections={page.sections} theme={theme} posts={postsRes.docs} />
+    </RVCMSThemeShell>
   );
 }
 `;
@@ -4157,7 +4181,7 @@ export default async function AdminPage() {
     'src/app/layout.tsx': `import type { Metadata } from 'next';
 import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import type { CSSProperties, ReactNode } from 'react';
-${opts.template === 'landing' ? "import { VisualEditingBridge } from '@rvcms/next/visual-editing';\n" : ''}import { getCMS } from '@/cms/rvcms.config';
+${opts.template !== 'minimal' ? "import '@rvcms/next/themes.css';\n" : ''}${opts.template === 'landing' ? "import { VisualEditingBridge } from '@rvcms/next/visual-editing';\n" : ''}import { getCMS } from '@/cms/rvcms.config';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -4199,11 +4223,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   try {
     const cms = await getCMS();
-    const settings = await cms.getGlobal('site_settings', {
-      req: { user: null, overrideAccess: true },
-    });
-    accent = safeHex(settings.accentColor, accent);
-    bg = safeHex(settings.backgroundColor, bg);
+    const theme = await cms.getResolvedSiteTheme();
+    accent = safeHex(theme.tokens.accent, accent);
+    bg = safeHex(theme.tokens.canvas, bg);
   } catch {
     // Fallback to default palette if database is not yet initialized (e.g. static build).
   }
@@ -4230,9 +4252,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     files['src/app/page.tsx'] = buildBlogHomePage();
     files['src/app/posts/[slug]/page.tsx'] = buildBlogPostPage();
   } else {
-    files['src/components/gallery-lightbox.tsx'] = buildGalleryLightbox();
-    files['src/components/dynamic-form-embed.tsx'] = buildDynamicFormEmbed();
-    files['src/components/landing-blocks.tsx'] = buildLandingRenderer();
+    files['src/components/landing-blocks.tsx'] = buildThemedLandingBlocks();
     files['src/app/page.tsx'] = buildLandingHomePage();
     files['src/app/[slug]/page.tsx'] = buildLandingSlugPage();
     files['src/app/posts/[slug]/page.tsx'] = buildBlogPostPage();
