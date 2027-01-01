@@ -67,7 +67,7 @@ The interactive wizard lets you pick each option with arrow keys (no manual typi
 ```bash
 pnpm add @rvcms/core @rvcms/next @rvcms/db-sqlite @rvcms/storage-local
 # Optional adapters:
-pnpm add @rvcms/db-postgres @rvcms/storage-s3 @rvcms/email-smtp
+pnpm add @rvcms/db-postgres @rvcms/db-mysql @rvcms/storage-s3 @rvcms/email-smtp
 # Admin UI peer dependencies:
 pnpm add antd @ant-design/cssinjs @ant-design/icons @ant-design/nextjs-registry \
   @tiptap/react @tiptap/starter-kit @tiptap/extension-image @tiptap/pm

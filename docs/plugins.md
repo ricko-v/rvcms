@@ -85,11 +85,17 @@ Mounted authenticated routes (all require login and appear in OpenAPI 3.1):
 - `GET /api/cms/plugins/ai-assistant/status` — Returns `{ configured, provider, model }`.
 - `POST /api/cms/plugins/ai-assistant/generate-blocks` — Generates schema-validated Page Builder section blocks (`collection`, `field`, `prompt`, optional `selectedBlockTypes`, `tone`, `locale`, `maxBlocks`) and returns sanitized blocks ready for Split Preview & Visual Sync.
 - `POST /api/cms/plugins/ai-assistant/generate-content` — Generates, outlines, expands, or polishes rich-text articles (`mode: 'draft' | 'outline' | 'expand' | 'polish'`, `tone`, `length`) and returns clean **TipTap JSON** + `markdown`.
+- `POST /api/cms/plugins/ai-assistant/generate-schema` — **AI Schema Architect**: generates new dynamic collection schemas (`mode: 'create'`) or suggests additional fields for an existing collection (`mode: 'extend'`), sanitized via `sanitizeGeneratedSchema()` (blocks reserved/prototype field names, allowlists `relationTo`, validates relative `previewPath`, enforces RBAC `allowedRoles` & per-user rate limits).
+- `POST /api/cms/plugins/ai-assistant/generate-theme` — **AI Theme Designer**: proposes a matching base theme, color palette, typography, and layout configuration for `/admin/themes`.
 - `POST /api/cms/plugins/ai-assistant/generate-seo` — Generates `metaTitle` (≤ 160 chars) & `metaDescription` (≤ 320 chars) from document title, excerpt, TipTap content, or Page Builder blocks.
 - `POST /api/cms/plugins/ai-assistant/summarize` — Summarizes content into a concise `excerpt`.
 - `POST /api/cms/plugins/ai-assistant/translate` — Translates localized `text` / `textarea` fields **and** TipTap `richtext` fields between configured locales (e.g. `EN → ID`).
 
-When enabled, an **AI Assist** dropdown appears automatically in the Document Editor sticky top bar for users with edit permissions — including the **AI Page Section Builder** modal (for any collection with a `blocks` field) and the **AI Rich Text Writer** modal (*Draft / Outline / Expand / Polish*, tone, length, and *Replace / Append*). Results are written into the editor form (marked `Unsaved`) so editors can review before saving.
+When enabled, AI tools integrate directly into Admin Studio for users with edit permissions:
+
+- **Document Editor (`/admin/collections/*`)**: **AI Assist** dropdown with **AI Page Section Builder**, **AI Rich Text Writer** (*Draft / Outline / Expand / Polish*, tone, length, and *Replace / Append*), **Generate SEO Meta**, **Summarize Excerpt**, and **Translate EN → ID**. Results are written into the editor form (marked `Unsaved`) so editors can review before saving.
+- **Content Types (`/admin/content-types`)**: **AI Schema Architect** (create a new collection from a prompt) and **AI Suggest Fields** inside the Builder Drawer (extend an existing collection), always requiring human-in-the-loop review before syncing to the database.
+- **Themes (`/admin/themes`)**: **AI Theme Designer** proposes tokens, fonts, and layout settings directly inside the Live Split Customizer.
 
 ---
 
