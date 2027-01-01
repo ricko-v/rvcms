@@ -58,7 +58,7 @@ export const DOC_CATALOG: DocMeta[] = [
     group: 'Core Concepts',
     order: 5,
     description:
-      'WordPress-style public site theme gallery, 6 built-in themes, live preview, customizer, and defineTheme().',
+      'WordPress-style public site theme gallery, 5 built-in themes, live preview, customizer, and defineTheme().',
     href: '/docs/themes',
   },
   {

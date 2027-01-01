@@ -30,6 +30,7 @@ export function SiteNavMobile({
   editHref,
   editLabel,
   allowDarkMode = true,
+  defaultColorMode = 'auto',
 }: {
   items: MobileNavItem[];
   activeLocale: 'en' | 'id';
@@ -40,6 +41,7 @@ export function SiteNavMobile({
   editHref?: string | null;
   editLabel?: string;
   allowDarkMode?: boolean;
+  defaultColorMode?: 'light' | 'dark' | 'auto';
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -47,7 +49,12 @@ export function SiteNavMobile({
 
   return (
     <div className="flex items-center gap-2 md:hidden">
-      {allowDarkMode && <SiteThemeToggle activeLocale={activeLocale} />}
+      {allowDarkMode && (
+        <SiteThemeToggle
+          activeLocale={activeLocale}
+          defaultMode={defaultColorMode}
+        />
+      )}
       <button
         type="button"
         aria-expanded={open}

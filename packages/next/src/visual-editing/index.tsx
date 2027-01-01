@@ -106,6 +106,7 @@ export function VisualEditingBridge({
       const payload = event.data.payload;
       const roots = document.querySelectorAll<HTMLElement>('[data-rvcms-theme]');
       roots.forEach((el) => {
+        el.removeAttribute('data-rv-user-scheme');
         el.setAttribute('data-rv-color-mode', payload.colorMode);
         el.setAttribute('data-rv-font', payload.fontPairing);
         el.setAttribute('data-font-pairing', payload.fontPairing);

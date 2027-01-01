@@ -224,6 +224,23 @@ export function getSiteThemeDarkTokens(
   return DARK_SURFACE_PALETTES[theme.category] ?? SAAS_DARK_SURFACES;
 }
 
+export function getSiteThemeLightTokens(
+  theme: Pick<RVCMSSiteTheme, 'category' | 'tokens'>,
+): NeutralSurfaceTokens {
+  if (!isDarkHex(theme.tokens.canvas)) {
+    return {
+      canvas: theme.tokens.canvas,
+      surface: theme.tokens.surface,
+      surfaceAlt: theme.tokens.surfaceAlt,
+      ink: theme.tokens.ink,
+      muted: theme.tokens.muted,
+      subtle: theme.tokens.subtle,
+      border: theme.tokens.border,
+    };
+  }
+  return LIGHT_SURFACE_PALETTES[theme.category] ?? COOL_LIGHT_SURFACES;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -800,6 +817,9 @@ export function resolveSiteTheme(
 
   if (typeof customization.accent === 'string') {
     baseTokens.accent = customization.accent;
+    baseTokens.accentInk = isDarkHex(customization.accent)
+      ? '#ffffff'
+      : '#0b1220';
   }
   if (typeof customization.radius === 'number') {
     baseTokens.radius = customization.radius;

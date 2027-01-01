@@ -6,6 +6,8 @@ import {
   defineTheme,
   editorialPaperTheme,
   generateOpenApiSpec,
+  getSiteThemeDarkTokens,
+  getSiteThemeLightTokens,
   MemoryDatabaseAdapter,
   resolveConfig,
   resolveSiteTheme,
@@ -64,7 +66,7 @@ describe('site themes (@rvcms/core)', () => {
   it('validates theme definitions with defineTheme()', () => {
     const valid = makeCustomTheme();
     expect(valid.id).toBe('custom-nord');
-    expect(DEFAULT_SITE_THEMES).toHaveLength(6);
+    expect(DEFAULT_SITE_THEMES).toHaveLength(5);
 
     expect(() =>
       defineTheme({
@@ -113,7 +115,7 @@ describe('site themes (@rvcms/core)', () => {
     ).toThrow(ConfigError);
   });
 
-  it('registers 6 built-in themes by default and supports custom theme append & override', () => {
+  it('registers 5 built-in themes by default and supports custom theme append & override', () => {
     const base = resolveConfig({ db: new MemoryDatabaseAdapter() });
     expect(base.defaultSiteTheme).toBe('editorial-paper');
     expect(base.siteThemes.map((t) => t.id)).toEqual([
@@ -122,7 +124,6 @@ describe('site themes (@rvcms/core)', () => {
       'boutique-commerce',
       'swiss-studio',
       'clean-corporate',
-      'minimal-writer',
     ]);
 
     const overriddenEditorial = defineTheme({
@@ -136,7 +137,7 @@ describe('site themes (@rvcms/core)', () => {
       defaultSiteTheme: 'custom-nord',
     });
     expect(resolved.defaultSiteTheme).toBe('custom-nord');
-    expect(resolved.siteThemes).toHaveLength(7);
+    expect(resolved.siteThemes).toHaveLength(6);
     expect(resolved.siteThemeMap.get('editorial-paper')?.name).toBe(
       'Editorial Paper Custom',
     );
@@ -144,7 +145,23 @@ describe('site themes (@rvcms/core)', () => {
     expect(resolved.siteThemeMap.get('saas-obsidian')?.layout.sectionLayout).toBe('bento');
     expect(resolved.siteThemeMap.get('swiss-studio')?.layout.headerStyle).toBe('swiss-bar');
     expect(resolved.siteThemeMap.get('swiss-studio')?.layout.sectionLayout).toBe('swiss-grid');
-    expect(resolved.siteThemeMap.get('minimal-writer')?.layout.sectionLayout).toBe('single-column');
+
+    const darkAccent = resolveSiteTheme(editorialPaperTheme(), {
+      accent: '#1d4ed8',
+    });
+    expect(darkAccent.tokens.accentInk).toBe('#ffffff');
+    const brightAccent = resolveSiteTheme(editorialPaperTheme(), {
+      accent: '#38bdf8',
+    });
+    expect(brightAccent.tokens.accentInk).toBe('#0b1220');
+
+    for (const def of DEFAULT_SITE_THEMES) {
+      const light = getSiteThemeLightTokens(def);
+      const dark = getSiteThemeDarkTokens(def);
+      expect(light.canvas).toMatch(/^#/);
+      expect(dark.canvas).toMatch(/^#/);
+      expect(light.canvas).not.toBe(dark.canvas);
+    }
 
     expect(() =>
       resolveConfig({

@@ -1760,7 +1760,7 @@ describe('@rvcms/next Local API & REST route handlers', () => {
       viewerLoginRes.headers.get('set-cookie'),
     );
 
-    // Public GET returns 6 built-in themes and ignores preview query for anonymous users
+    // Public GET returns 5 built-in themes and ignores preview query for anonymous users
     const anonGet = await handlers.GET(
       new Request('http://localhost:3000/api/cms/site-themes?theme=saas-obsidian'),
       makeCtx('site-themes'),
@@ -1771,7 +1771,7 @@ describe('@rvcms/next Local API & REST route handlers', () => {
       activeThemeId: string;
       resolved: { id: string; isPreview: boolean };
     };
-    expect(anonBody.themes).toHaveLength(6);
+    expect(anonBody.themes).toHaveLength(5);
     expect(anonBody.activeThemeId).toBe('editorial-paper');
     expect(anonBody.resolved.id).toBe('editorial-paper');
     expect(anonBody.resolved.isPreview).toBe(false);

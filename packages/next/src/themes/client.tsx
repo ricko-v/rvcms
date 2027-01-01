@@ -511,3 +511,122 @@ export function RVCMSThemePreviewBanner({
     </aside>
   );
 }
+
+export function RVCMSColorModeToggle({
+  defaultMode = 'auto',
+  storageKey = 'rvcms-site-scheme',
+}: {
+  defaultMode?: 'light' | 'dark' | 'auto';
+  storageKey?: string;
+}) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  const isPreviewMode = () => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.has('rvcms_theme') || params.has('rvcms_theme_draft');
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isPreviewMode()) return;
+
+    const root = buttonRef.current?.closest<HTMLElement>('.rv-theme-root');
+    if (!root) return;
+
+    const applyStored = (val: string | null) => {
+      if (val === 'light' || val === 'dark') {
+        root.setAttribute('data-rv-user-scheme', val);
+        document.documentElement.style.colorScheme = val;
+      } else {
+        root.removeAttribute('data-rv-user-scheme');
+        document.documentElement.style.colorScheme = '';
+      }
+    };
+
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored === 'light' || stored === 'dark') {
+        applyStored(stored);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== storageKey) return;
+      applyStored(e.newValue);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [storageKey]);
+
+  const handleToggle = () => {
+    if (typeof window === 'undefined') return;
+    const root = buttonRef.current?.closest<HTMLElement>('.rv-theme-root');
+    if (!root) return;
+
+    const explicit = root.getAttribute('data-rv-user-scheme');
+    const system: 'light' | 'dark' = window.matchMedia(
+      '(prefers-color-scheme: dark)',
+    ).matches
+      ? 'dark'
+      : 'light';
+    const current: 'light' | 'dark' =
+      explicit === 'light' || explicit === 'dark'
+        ? explicit
+        : defaultMode === 'dark'
+          ? 'dark'
+          : defaultMode === 'light'
+            ? 'light'
+            : system;
+    const target: 'light' | 'dark' = current === 'dark' ? 'light' : 'dark';
+
+    root.setAttribute('data-rv-user-scheme', target);
+    const inPreview = isPreviewMode();
+    if (!inPreview) {
+      document.documentElement.style.colorScheme = target;
+      try {
+        localStorage.setItem(storageKey, target);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={handleToggle}
+      className="rv-scheme-toggle"
+      aria-label="Toggle light or dark mode"
+      title="Toggle light / dark mode"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className="rv-scheme-icon rv-scheme-icon-sun"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      >
+        <circle cx="10" cy="10" r="3.5" />
+        <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+      </svg>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className="rv-scheme-icon rv-scheme-icon-moon"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M16.5 11.7A6.5 6.5 0 0 1 8.3 3.5a6.5 6.5 0 1 0 8.2 8.2Z" />
+      </svg>
+    </button>
+  );
+}

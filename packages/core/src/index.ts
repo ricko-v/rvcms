@@ -371,6 +371,7 @@ export type {
 export {
   defineTheme,
   getSiteThemeDarkTokens,
+  getSiteThemeLightTokens,
   resolveSiteTheme,
   sanitizeSiteThemeCustomization,
   SITE_THEME_CARD_STYLES,
@@ -390,7 +391,6 @@ export {
   cleanCorporateTheme,
   DEFAULT_SITE_THEMES,
   editorialPaperTheme,
-  minimalWriterTheme,
   saasObsidianTheme,
   swissStudioTheme,
 } from './themes/built-in-themes.js';

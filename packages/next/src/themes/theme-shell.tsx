@@ -1,7 +1,7 @@
 import type { ResolvedSiteTheme } from '@rvcms/core';
 import type { ReactNode } from 'react';
 import { VisualEditingBridge } from '../visual-editing/index.js';
-import { RVCMSThemePreviewBanner } from './client.js';
+import { RVCMSColorModeToggle, RVCMSThemePreviewBanner } from './client.js';
 import { getThemeHtmlProps, safeThemeHref, safeThemeMediaUrl } from './resolve.js';
 
 export interface RVCMSThemeNavLink {
@@ -19,6 +19,7 @@ export interface RVCMSThemeShellProps {
   headerCtaUrl?: string;
   footerText?: string;
   headerSlot?: ReactNode;
+  showColorModeToggle?: boolean;
   enableVisualEditing?: boolean;
   children: ReactNode;
 }
@@ -33,6 +34,7 @@ export function RVCMSThemeShell({
   headerCtaUrl,
   footerText,
   headerSlot,
+  showColorModeToggle = true,
   enableVisualEditing = true,
   children,
 }: RVCMSThemeShellProps) {
@@ -78,6 +80,9 @@ export function RVCMSThemeShell({
           ) : null}
 
           <div className="rv-header-actions">
+            {showColorModeToggle ? (
+              <RVCMSColorModeToggle defaultMode={theme.layout.colorMode} />
+            ) : null}
             {headerSlot}
             {headerCtaLabel && headerCtaUrl ? (
               <a href={safeThemeHref(headerCtaUrl)} className="rv-btn">

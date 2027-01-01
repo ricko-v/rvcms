@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   DEFAULT_SITE_THEMES,
   MemoryDatabaseAdapter,
   createRVCMS,
+  defineTheme,
   resolveSiteTheme,
 } from '@rvcms/core';
 import { createElement } from 'react';
@@ -62,7 +65,7 @@ describe('@rvcms/next/themes', () => {
     expect(adminPreview.isPreview).toBe(true);
   });
 
-  it('produces valid data attributes and CSS vars for all 6 built-in themes', () => {
+  it('produces valid data attributes and CSS vars for all 5 built-in themes', () => {
     for (const def of DEFAULT_SITE_THEMES) {
       const resolved = resolveSiteTheme(def);
       const props = getThemeHtmlProps(resolved);
@@ -71,13 +74,88 @@ describe('@rvcms/next/themes', () => {
       const styleMap = props.style as Record<string, string>;
       expect(styleMap['--rv-accent']).toBe(def.tokens.accent);
       expect(styleMap['--rv-canvas']).toBe(def.tokens.canvas);
+      expect(styleMap['--rv-light-canvas']).toMatch(/^#/);
+      expect(styleMap['--rv-dark-canvas']).toMatch(/^#/);
+      expect(styleMap['--rv-light-canvas']).not.toBe(styleMap['--rv-dark-canvas']);
     }
 
-    const writerDef = DEFAULT_SITE_THEMES.find((t) => t.id === 'minimal-writer')!;
+    const shellWithToggle = renderToStaticMarkup(
+      createElement(RVCMSThemeShell, {
+        theme: resolveSiteTheme(DEFAULT_SITE_THEMES[0]!),
+        siteName: 'Demo',
+        enableVisualEditing: false,
+        children: createElement('div', null, 'Body'),
+      }),
+    );
+    expect(shellWithToggle).toContain('rv-scheme-toggle');
+
+    const shellNoToggle = renderToStaticMarkup(
+      createElement(RVCMSThemeShell, {
+        theme: resolveSiteTheme(DEFAULT_SITE_THEMES[0]!),
+        siteName: 'Demo',
+        showColorModeToggle: false,
+        enableVisualEditing: false,
+        children: createElement('div', null, 'Body'),
+      }),
+    );
+    expect(shellNoToggle).not.toContain('rv-scheme-toggle');
+
+    const writerDef = defineTheme({
+      id: 'custom-writer',
+      name: 'Custom Writer',
+      description: 'Custom reading theme.',
+      category: 'blog',
+      tokens: {
+        canvas: '#fffefb',
+        surface: '#faf8f4',
+        surfaceAlt: '#f3efe7',
+        ink: '#1f1d1a',
+        muted: '#57524b',
+        subtle: '#80796f',
+        border: '#e8e3d9',
+        accent: '#3f6212',
+        accentInk: '#ffffff',
+        radius: 8,
+        maxWidth: 820,
+      },
+      layout: {
+        colorMode: 'auto',
+        fontPairing: 'classic',
+        headerStyle: 'minimal',
+        heroStyle: 'minimal-prose',
+        cardStyle: 'minimal',
+        footerStyle: 'centered',
+        sectionLayout: 'single-column',
+      },
+      settings: [
+        {
+          key: 'readingWidth',
+          label: 'Reading Column Width',
+          type: 'select',
+          defaultValue: 'comfortable',
+          options: [
+            { label: 'Narrow (640px)', value: 'narrow' },
+            { label: 'Comfortable (760px)', value: 'comfortable' },
+            { label: 'Wide (920px)', value: 'wide' },
+          ],
+        },
+      ],
+    });
     const narrow = resolveSiteTheme(writerDef, {
       customSettings: { readingWidth: 'narrow' },
     });
     expect((getThemeHtmlProps(narrow).style as Record<string, string>)['--rv-max-width']).toBe('640px');
+
+    const themesCss = readFileSync(
+      resolve(process.cwd(), 'src/themes/themes.css'),
+      'utf8',
+    );
+    expect(themesCss).toContain(':where(.rv-theme-root) a');
+    expect(themesCss).toContain('.rv-theme-root .rv-btn');
+    expect(themesCss).toContain('.rv-theme-root[data-rv-card] .rv-card-item.rv-pricing-featured');
+    expect(themesCss).toContain('[data-rv-user-scheme="dark"]');
+    expect(themesCss).toContain('[data-rv-user-scheme="light"]');
+    expect(themesCss).toContain('.rv-scheme-toggle');
   });
 
   it('renders all 12 standard blocks, sanitizes unsafe URLs, and supports Level-2 overrides', () => {

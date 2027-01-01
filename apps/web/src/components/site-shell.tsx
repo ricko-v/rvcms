@@ -168,9 +168,8 @@ export function SiteShell({
   children: ReactNode;
 }) {
   const headerMode = normalizeHeaderMode(rawHeaderMode);
-  const allowDarkMode =
-    settings.allowDarkMode !== false &&
-    (!siteTheme || siteTheme.layout.colorMode === 'auto');
+  const allowDarkMode = settings.allowDarkMode !== false;
+  const colorModeDefault = siteTheme?.layout.colorMode ?? 'auto';
   const themeVars = resolveSiteThemeVars();
   const themeProps = siteTheme ? getThemeHtmlProps(siteTheme) : null;
   const mergedVars: CSSProperties = themeProps ? themeProps.style : themeVars;
@@ -537,7 +536,12 @@ export function SiteShell({
 
             <div className="hidden items-center gap-2.5 md:flex">
               <SiteSearchTrigger activeLocale={activeLocale} />
-              {allowDarkMode && <SiteThemeToggle activeLocale={activeLocale} />}
+              {allowDarkMode && (
+                <SiteThemeToggle
+                  activeLocale={activeLocale}
+                  defaultMode={colorModeDefault}
+                />
+              )}
 
               <div className="inline-flex overflow-hidden rounded-full border border-[var(--pub-border)] bg-[var(--pub-surface)] p-0.5 text-[11px] font-semibold">
                 <Link
@@ -594,6 +598,7 @@ export function SiteShell({
                 editHref={editHref}
                 editLabel={editLabel}
                 allowDarkMode={allowDarkMode}
+                defaultColorMode={colorModeDefault}
               />
             </div>
           </div>
@@ -611,7 +616,12 @@ export function SiteShell({
             </Link>
             <div className="flex items-center gap-2.5">
               <SiteSearchTrigger activeLocale={activeLocale} compact />
-              {allowDarkMode && <SiteThemeToggle activeLocale={activeLocale} />}
+              {allowDarkMode && (
+                <SiteThemeToggle
+                  activeLocale={activeLocale}
+                  defaultMode={colorModeDefault}
+                />
+              )}
               <div className="inline-flex overflow-hidden rounded-full border border-[var(--pub-border)] bg-[var(--pub-surface)] p-0.5 text-[11px] font-semibold">
                 <Link
                   href={enHref}

@@ -2,7 +2,7 @@
 
 Starting in **`v0.3.0`**, rvcms ships a built-in, type-safe **Public Site Theme System** that cleanly separates your **content** (`pages`, 12 modular blocks, `posts`, `menus`, `site_settings`) from your **visual presentation**.
 
-Switch your entire public website between **6 built-in themes** in one click from **`/admin/themes`**, preview drafts live before activating, customize colors/typography/layout per theme, or register custom themes with `defineTheme()`.
+Switch your entire public website between **5 built-in themes** in one click from **`/admin/themes`**, preview drafts live before activating, customize colors/typography/layout per theme, or register custom themes with `defineTheme()`.
 
 ---
 
@@ -15,7 +15,6 @@ Switch your entire public website between **6 built-in themes** in one click fro
 | `boutique-commerce` | **Boutique Commerce** | `commerce` | Clean ivory storefront, centered brand header, warm terracotta accent, optional announcement bar. |
 | `swiss-studio` | **Swiss Studio** | `creative` | Architectural `0px` sharp corners, bold `2px` borders, brutalist offset shadows, monospace display headings. |
 | `clean-corporate` | **Clean Corporate** | `corporate` | Crisp slate/blue enterprise palette, clean bordered cards, balanced hero trust strip. |
-| `minimal-writer` | **Minimal Writer** | `blog` | Calm reading column (`narrow` / `comfortable` / `wide`), minimal left-aligned hero, centered footer. |
 
 All built-in themes are registered automatically when you call `defineConfig()` / `createRVCMS()`.
 
@@ -34,9 +33,8 @@ Open **`/admin/themes`** inside Admin Studio to:
 
 ## Per-Page Theme Override & Smart Dark Mode
 
-- **Universal Color Mode (`light` | `dark` | `auto`):** All 6 built-in themes support every color mode via luminance-aware dark/light surface palette adaptation (`resolveSiteTheme()`, explicit `colorScheme` and `--rv-dark-*` variables in `getThemeHtmlProps()`, and `@media (prefers-color-scheme: dark)` in `themes.css`).
+- **Universal Color Mode (`light` | `dark` | `auto`) & Visitor Toggle:** Every built-in theme (and custom `defineTheme()` theme) ships with both `--rv-light-*` and `--rv-dark-*` surface palettes via `getSiteThemeLightTokens()` / `getSiteThemeDarkTokens()`. `<RVCMSThemeShell />` renders `<RVCMSColorModeToggle />` by default (`showColorModeToggle={true}`), and `apps/web` enables the Light/Dark toggle across all 5 themes, persisting each visitor's choice in `localStorage` (`data-rv-user-scheme`) without affecting admin Live Customizer previews.
 - **Per-Page Override:** Add an optional `themeOverride` select field on any `pages` collection (included by default in the `Landing Pages` blueprint and `create-rvcms` `landing` template) and pass `pageThemeOverride` to `resolveSiteThemeForRequest()`. Precedence is: **authenticated `?rvcms_theme=` preview → `pageThemeOverride` → global active theme**.
-- **Smart Dark-Mode Toggle:** In `apps/web`, the Light/Dark toggle only appears when the active theme uses `colorMode: 'auto'` (`editorial-paper`, `minimal-writer`), preventing conflicts with fixed `dark` (`saas-obsidian`) or `light` themes.
 
 ---
 

@@ -416,7 +416,7 @@ const BLUEPRINTS: ContentTypeBlueprint[] = [
         label: 'Theme Override (optional)',
         type: 'select',
         optionsText:
-          'editorial-paper, saas-obsidian, boutique-commerce, swiss-studio, clean-corporate, minimal-writer',
+          'editorial-paper, saas-obsidian, boutique-commerce, swiss-studio, clean-corporate',
         sidebar: true,
       },
       {

@@ -262,64 +262,10 @@ export function cleanCorporateTheme(): RVCMSSiteTheme {
   });
 }
 
-export function minimalWriterTheme(): RVCMSSiteTheme {
-  return defineTheme({
-    id: 'minimal-writer',
-    name: 'Minimal Writer',
-    description:
-      'Distraction-free publication layout tailored for essays, changelogs, and long-form newsletters with generous reading rhythm.',
-    category: 'blog',
-    version: '1.0.0',
-    author: 'rvcms',
-    tags: ['blog', 'minimal', 'newsletter', 'reading'],
-    tokens: {
-      canvas: '#fffefb',
-      surface: '#faf8f4',
-      surfaceAlt: '#f3efe7',
-      ink: '#1f1d1a',
-      muted: '#57524b',
-      subtle: '#80796f',
-      border: '#e8e3d9',
-      accent: '#3f6212',
-      accentInk: '#ffffff',
-      radius: 8,
-      maxWidth: 820,
-    },
-    layout: {
-      colorMode: 'auto',
-      fontPairing: 'classic',
-      headerStyle: 'minimal',
-      heroStyle: 'minimal-prose',
-      cardStyle: 'minimal',
-      footerStyle: 'centered',
-      sectionLayout: 'single-column',
-    },
-    settings: [
-      {
-        key: 'readingWidth',
-        label: 'Reading Column Width',
-        type: 'select',
-        defaultValue: 'comfortable',
-        options: [
-          { label: 'Narrow (640px)', value: 'narrow' },
-          { label: 'Comfortable (760px)', value: 'comfortable' },
-          { label: 'Wide (920px)', value: 'wide' },
-        ],
-      },
-    ],
-    preview: {
-      badge: 'Publication',
-      headline: 'Ideas, written calmly and clearly.',
-      accentGradient: 'linear-gradient(135deg, #3f6212 0%, #65a30d 100%)',
-    },
-  });
-}
-
 export const DEFAULT_SITE_THEMES: RVCMSSiteTheme[] = [
   editorialPaperTheme(),
   saasObsidianTheme(),
   boutiqueCommerceTheme(),
   swissStudioTheme(),
   cleanCorporateTheme(),
-  minimalWriterTheme(),
 ];

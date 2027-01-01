@@ -58,7 +58,7 @@ pnpm create rvcms my-app \
 | `-y, --yes` | skip interactive prompts | `false` |
 | `--force` | allow scaffolding into a non-empty folder | `false` |
 
-The interactive wizard lets you pick each option with arrow keys (no manual typing required). The `landing` starter comes pre-configured with 6 built-in themes, 12 page blocks, blog posts, `@rvcms/next/admin.css`, `@rvcms/next/themes.css`, the Visual Editing Bridge, and hardened Draft Preview routes (`sanitizeRelativeRedirect`).
+The interactive wizard lets you pick each option with arrow keys (no manual typing required). The `landing` starter comes pre-configured with 5 built-in themes, 12 page blocks, blog posts, `@rvcms/next/admin.css`, `@rvcms/next/themes.css`, the Visual Editing Bridge, and hardened Draft Preview routes (`sanitizeRelativeRedirect`).
 
 ## 3. Integrate into an Existing Next.js App Router Project
 

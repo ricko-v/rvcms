@@ -8,6 +8,18 @@ function getMetaEl(): HTMLMetaElement | null {
   return document.querySelector('meta[name="color-scheme"]');
 }
 
+function getThemeRoots(): NodeListOf<HTMLElement> {
+  return document.querySelectorAll<HTMLElement>(
+    '.rvcms-public[data-rvcms-theme]',
+  );
+}
+
+function isPreviewMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('rvcms_theme') || params.has('rvcms_theme_draft');
+}
+
 function getSystemScheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
     ? 'dark'
@@ -23,52 +35,69 @@ function getStoredScheme(): 'light' | 'dark' | null {
   }
 }
 
+function applyScheme(val: 'light' | 'dark' | null): void {
+  const meta = getMetaEl();
+  if (meta) {
+    meta.content = val ?? 'light dark';
+  }
+  const roots = getThemeRoots();
+  roots.forEach((el) => {
+    if (val) {
+      el.setAttribute('data-rv-user-scheme', val);
+    } else {
+      el.removeAttribute('data-rv-user-scheme');
+    }
+  });
+}
+
 export function SiteThemeToggle({
   activeLocale = 'en',
+  defaultMode = 'auto',
 }: {
   activeLocale?: 'en' | 'id';
+  defaultMode?: 'light' | 'dark' | 'auto';
 }) {
   useEffect(() => {
+    if (isPreviewMode()) return;
+
     const stored = getStoredScheme();
-    const meta = getMetaEl();
-    if (meta && stored) {
-      meta.content = stored;
+    if (stored) {
+      applyScheme(stored);
     }
 
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY) return;
-      const meta = getMetaEl();
-      if (!meta) return;
-      meta.content =
-        e.newValue === 'light' || e.newValue === 'dark'
-          ? e.newValue
-          : 'light dark';
+      applyScheme(
+        e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : null,
+      );
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const handleToggle = () => {
+    const root = getThemeRoots()[0];
+    const explicit = root?.getAttribute('data-rv-user-scheme');
     const system = getSystemScheme();
     const stored = getStoredScheme();
-    const current = stored ?? system;
-    const target = current === 'dark' ? 'light' : 'dark';
-    const meta = getMetaEl();
+    const current: 'light' | 'dark' =
+      explicit === 'light' || explicit === 'dark'
+        ? explicit
+        : stored ??
+          (defaultMode === 'dark'
+            ? 'dark'
+            : defaultMode === 'light'
+              ? 'light'
+              : system);
+    const target: 'light' | 'dark' = current === 'dark' ? 'light' : 'dark';
 
-    if (target === system) {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // Ignore storage errors
-      }
-      if (meta) meta.content = 'light dark';
-    } else {
+    applyScheme(target);
+    if (!isPreviewMode()) {
       try {
         localStorage.setItem(STORAGE_KEY, target);
       } catch {
         // Ignore storage errors
       }
-      if (meta) meta.content = target;
     }
   };
 

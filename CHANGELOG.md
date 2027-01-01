@@ -2,6 +2,18 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.4.1] - 2027-01-01
+
+### Added
+- **Universal Light / Dark Mode Toggle on Every Theme (`@rvcms/core@0.4.1`, `@rvcms/next@0.4.1`, `apps/web`)**: Exported `getSiteThemeLightTokens()` alongside `getSiteThemeDarkTokens()`, always emitted both `--rv-light-*` and `--rv-dark-*` palettes in `getThemeHtmlProps()`, added `<RVCMSColorModeToggle />` (enabled by default in `<RVCMSThemeShell showColorModeToggle={true} />` with `data-rv-user-scheme` + `localStorage` persistence and admin preview isolation), and enabled the Light/Dark toggle across all 5 built-in themes in `apps/web`.
+
+### Changed
+- **Curated Built-in Themes (`@rvcms/core@0.4.1`, `@rvcms/next@0.4.1`, `create-rvcms@0.4.1`)**: Removed `minimal-writer` (`minimalWriterTheme`) from `DEFAULT_SITE_THEMES` so the built-in gallery focuses on the 5 strongest modular themes (`editorial-paper`, `saas-obsidian`, `boutique-commerce`, `swiss-studio`, `clean-corporate`). Custom themes using `sectionLayout: 'single-column'` remain supported via `defineTheme()`.
+
+### Fixed
+- **Theme CSS Specificity & Contrast (`@rvcms/core@0.4.1`, `@rvcms/next@0.4.1`)**: Scoped base anchor reset to `:where(.rv-theme-root) a` and qualified `.rv-theme-root .rv-btn`, `.rv-btn-outline`, `.rv-brand`, `.rv-nav-link`, `.rv-footer-link`, and `.rv-tiptap-content a` so button/link colors never fall back to dark inherited text; increased `.rv-card-item.rv-pricing-featured` specificity to beat `glass`/`minimal` card surfaces in both light and dark/auto-dark modes; and auto-computed readable `accentInk` (`#ffffff` vs `#0b1220`) whenever `customization.accent` is overridden in `resolveSiteTheme()`.
+- **Legacy `globals.css` Collision & Themed Blog Page (`create-rvcms@0.4.1`)**: Removed ~1,700 lines of legacy light-only `.rv-*` rules from generated `src/app/globals.css` so `@rvcms/next/themes.css` controls all theme and dark-mode styling cleanly, and wrapped generated `src/app/posts/[slug]/page.tsx` inside `<RVCMSThemeShell>` using the new `.rv-article*` classes.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

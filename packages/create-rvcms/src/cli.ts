@@ -35,7 +35,7 @@ const TEMPLATE_OPTIONS: readonly SelectOption<TemplateChoice>[] = [
   {
     value: 'landing',
     label: 'Landing',
-    hint: '6 built-in themes, 12 blocks & blog',
+    hint: '5 built-in themes, 12 blocks & blog',
   },
 ];
 

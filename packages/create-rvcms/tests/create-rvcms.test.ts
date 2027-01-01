@@ -96,8 +96,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.4.0');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.4.0');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.4.1');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.4.1');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
@@ -170,6 +170,12 @@ describe('create-rvcms', () => {
     expect(landingCfg).toContain('seoFieldsPlugin()');
     expect(landingCfg).toContain('readingTimePlugin()');
     expect(landingCfg).toContain('aiAssistantPlugin()');
+    expect(landingCfg).not.toContain('minimal-writer');
+
+    const globalsCss = await readFile(join(target, 'src/app/globals.css'), 'utf8');
+    expect(globalsCss).not.toContain('.rv-sticky-header');
+    expect(globalsCss).not.toContain('.rv-hero');
+    expect(globalsCss).not.toContain('.rv-pricing-card');
   });
 
   it('scaffolds landing with postgres + s3 + smtp and mysql adapters', async () => {

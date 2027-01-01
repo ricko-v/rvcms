@@ -314,6 +314,54 @@ html {
   --pub-dot: light-dark(var(--rv-border), var(--rv-dark-border, #2f2b25));
 }
 
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="light"] {
+  color-scheme: light;
+  --pub-canvas: var(--rv-light-canvas, #f8fafc);
+  --pub-surface: var(--rv-light-surface, #ffffff);
+  --pub-surface-alt: var(--rv-light-surface-alt, #f1f5f9);
+  --pub-surface-hover: var(--rv-light-surface-alt, #f1f5f9);
+  --pub-input-bg: var(--rv-light-canvas, #f8fafc);
+  --pub-border: var(--rv-light-border, #e2e8f0);
+  --pub-border-subtle: var(--rv-light-border, #e2e8f0);
+  --pub-ink: var(--rv-light-ink, #0f172a);
+  --pub-muted: var(--rv-light-muted, #475569);
+  --pub-subtle: var(--rv-light-subtle, #64748b);
+  --pub-dot: var(--rv-light-border, #e2e8f0);
+}
+
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="dark"] {
+  color-scheme: dark;
+  --pub-canvas: var(--rv-dark-canvas, #090b10);
+  --pub-surface: var(--rv-dark-surface, #111521);
+  --pub-surface-alt: var(--rv-dark-surface-alt, #181e2e);
+  --pub-surface-hover: var(--rv-dark-surface-alt, #181e2e);
+  --pub-input-bg: var(--rv-dark-canvas, #090b10);
+  --pub-border: var(--rv-dark-border, #252d40);
+  --pub-border-subtle: var(--rv-dark-border, #252d40);
+  --pub-ink: var(--rv-dark-ink, #f3f5f9);
+  --pub-muted: var(--rv-dark-muted, #a3aec2);
+  --pub-subtle: var(--rv-dark-subtle, #738099);
+  --pub-dot: var(--rv-dark-border, #252d40);
+}
+
+/* Keep Sun/Moon icon synchronized across all 5 themes & user scheme overrides */
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="dark"]:not([data-rv-user-scheme="light"]) .rvcms-theme-icon-sun,
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="dark"] .rvcms-theme-icon-sun {
+  display: block;
+}
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="dark"]:not([data-rv-user-scheme="light"]) .rvcms-theme-icon-moon,
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="dark"] .rvcms-theme-icon-moon {
+  display: none;
+}
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="light"]:not([data-rv-user-scheme="dark"]) .rvcms-theme-icon-sun,
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="light"] .rvcms-theme-icon-sun {
+  display: none;
+}
+.rvcms-public[data-rvcms-theme][data-rv-color-mode="light"]:not([data-rv-user-scheme="dark"]) .rvcms-theme-icon-moon,
+.rvcms-public[data-rvcms-theme][data-rv-user-scheme="light"] .rvcms-theme-icon-moon {
+  display: block;
+}
+
 .rvcms-public[data-rvcms-theme="editorial-paper"][data-rv-font="modern"],
 .rvcms-public[data-rvcms-theme][data-rv-font="modern"] {
   --pub-display-font: var(--font-sans);

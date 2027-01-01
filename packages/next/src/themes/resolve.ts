@@ -1,4 +1,9 @@
-import { getSiteThemeDarkTokens, type ResolvedSiteTheme, type RVCMS } from '@rvcms/core';
+import {
+  getSiteThemeDarkTokens,
+  getSiteThemeLightTokens,
+  type ResolvedSiteTheme,
+  type RVCMS,
+} from '@rvcms/core';
 import type { CSSProperties } from 'react';
 import { extractCredentials } from '../api/cookies.js';
 
@@ -212,8 +217,8 @@ export function getThemeHtmlProps(theme: ResolvedSiteTheme): ThemeHtmlProps {
     effectiveMaxWidth = READING_WIDTH_MAP[theme.customValues.readingWidth]!;
   }
 
-  const darkTokens =
-    theme.layout.colorMode === 'auto' ? getSiteThemeDarkTokens(theme) : null;
+  const lightTokens = getSiteThemeLightTokens(theme);
+  const darkTokens = getSiteThemeDarkTokens(theme);
   const colorScheme =
     theme.layout.colorMode === 'dark'
       ? 'dark'
@@ -234,17 +239,20 @@ export function getThemeHtmlProps(theme: ResolvedSiteTheme): ThemeHtmlProps {
     '--rv-accent-ink': theme.tokens.accentInk,
     '--rv-radius': `${theme.tokens.radius}px`,
     '--rv-max-width': `${effectiveMaxWidth}px`,
-    ...(darkTokens
-      ? {
-          '--rv-dark-canvas': darkTokens.canvas,
-          '--rv-dark-surface': darkTokens.surface,
-          '--rv-dark-surface-alt': darkTokens.surfaceAlt,
-          '--rv-dark-ink': darkTokens.ink,
-          '--rv-dark-muted': darkTokens.muted,
-          '--rv-dark-subtle': darkTokens.subtle,
-          '--rv-dark-border': darkTokens.border,
-        }
-      : {}),
+    '--rv-light-canvas': lightTokens.canvas,
+    '--rv-light-surface': lightTokens.surface,
+    '--rv-light-surface-alt': lightTokens.surfaceAlt,
+    '--rv-light-ink': lightTokens.ink,
+    '--rv-light-muted': lightTokens.muted,
+    '--rv-light-subtle': lightTokens.subtle,
+    '--rv-light-border': lightTokens.border,
+    '--rv-dark-canvas': darkTokens.canvas,
+    '--rv-dark-surface': darkTokens.surface,
+    '--rv-dark-surface-alt': darkTokens.surfaceAlt,
+    '--rv-dark-ink': darkTokens.ink,
+    '--rv-dark-muted': darkTokens.muted,
+    '--rv-dark-subtle': darkTokens.subtle,
+    '--rv-dark-border': darkTokens.border,
     // Backwards-compatible aliases
     '--bg': theme.tokens.canvas,
     '--site-bg': theme.tokens.canvas,
