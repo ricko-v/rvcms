@@ -2,8 +2,14 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCleanInstallEnv, runCreateCli } from '../src/cli.js';
+import {
+  PromptCancelledError,
+  promptConfirm,
+  promptSelect,
+} from '../src/prompts.js';
 import { detectPackageManager } from '../src/scaffold.js';
 import { sanitizePackageName } from '../src/templates.js';
 
@@ -13,6 +19,41 @@ async function makeTempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'create-rvcms-test-'));
   tempDirs.push(dir);
   return dir;
+}
+
+function createMockTtyStreams() {
+  const input = new PassThrough() as PassThrough & NodeJS.ReadStream & {
+    setRawMode: ReturnType<typeof vi.fn>;
+    isRaw: boolean;
+  };
+  input.isTTY = true;
+  input.isRaw = false;
+  input.setRawMode = vi.fn((mode: boolean) => {
+    input.isRaw = mode;
+    return input;
+  });
+
+  const output = new PassThrough() as PassThrough & NodeJS.WriteStream;
+  output.isTTY = true;
+  output.columns = 80;
+  let captured = '';
+  output.on('data', (chunk) => {
+    captured += chunk.toString('utf8');
+  });
+
+  const sendKeys = async (keys: string[]) => {
+    for (const key of keys) {
+      await new Promise((r) => setTimeout(r, 5));
+      input.write(key);
+    }
+  };
+
+  return {
+    input,
+    output,
+    getOutput: () => captured,
+    sendKeys,
+  };
 }
 
 afterEach(async () => {
@@ -31,7 +72,10 @@ describe('create-rvcms', () => {
       isTTY: false,
     });
     expect(code).toBe(0);
-    expect(logs.join('\n')).toContain('create-rvcms');
+    const help = logs.join('\n');
+    expect(help).toContain('create-rvcms');
+    expect(help).toContain('Starter template: landing (default: landing)');
+    expect(help).toContain('Database adapter: sqlite | postgres | mysql (default: sqlite)');
     expect(detectPackageManager('pnpm/12.15.0 npm/?')).toBe('pnpm');
     expect(detectPackageManager('yarn/4.0.0')).toBe('yarn');
     expect(detectPackageManager('bun/1.2.0')).toBe('bun');
@@ -52,8 +96,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.3.1');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.3.1');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.4.0');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.4.0');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
@@ -128,26 +172,26 @@ describe('create-rvcms', () => {
     expect(landingCfg).toContain('aiAssistantPlugin()');
   });
 
-  it('scaffolds blog (postgres + s3 + smtp) and minimal templates', async () => {
+  it('scaffolds landing with postgres + s3 + smtp and mysql adapters', async () => {
     const root = await makeTempDir();
 
-    const blogDir = join(root, 'my-blog');
+    const pgDir = join(root, 'my-pg');
     expect(
       await runCreateCli(
-        [blogDir, '--template', 'blog', '--db', 'postgres', '--storage', 's3', '--email', 'smtp', '--yes'],
+        [pgDir, '--template', 'landing', '--db', 'postgres', '--storage', 's3', '--email', 'smtp', '--yes'],
         { cwd: root, stdout: () => {}, stderr: () => {}, isTTY: false },
       ),
     ).toBe(0);
 
-    const blogPkg = JSON.parse(await readFile(join(blogDir, 'package.json'), 'utf8')) as {
+    const pgPkg = JSON.parse(await readFile(join(pgDir, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>;
     };
-    expect(blogPkg.dependencies['@rvcms/db-postgres']).toBe('^0.1.0');
-    expect(blogPkg.dependencies['@rvcms/storage-s3']).toBe('^0.1.0');
-    expect(blogPkg.dependencies['@rvcms/email-smtp']).toBe('^0.1.0');
-    expect(existsSync(join(blogDir, 'src/app/posts/[slug]/page.tsx'))).toBe(true);
+    expect(pgPkg.dependencies['@rvcms/db-postgres']).toBe('^0.1.0');
+    expect(pgPkg.dependencies['@rvcms/storage-s3']).toBe('^0.1.0');
+    expect(pgPkg.dependencies['@rvcms/email-smtp']).toBe('^0.1.0');
+    expect(existsSync(join(pgDir, 'src/app/posts/[slug]/page.tsx'))).toBe(true);
 
-    const config = await readFile(join(blogDir, 'src/cms/rvcms.config.ts'), 'utf8');
+    const config = await readFile(join(pgDir, 'src/cms/rvcms.config.ts'), 'utf8');
     expect(config).toContain('postgresAdapter');
     expect(config).toContain('s3StorageAdapter');
     expect(config).toContain('createSmtpFromEnv');
@@ -157,23 +201,25 @@ describe('create-rvcms', () => {
     expect(config).toContain('readingTimePlugin()');
     expect(config).toContain('aiAssistantPlugin()');
 
-    const minDir = join(root, 'my-minimal');
+    const mysqlDir = join(root, 'my-mysql');
     expect(
-      await runCreateCli([minDir, '--template', 'minimal', '--yes'], {
-        cwd: root,
-        stdout: () => {},
-        stderr: () => {},
-        isTTY: false,
-      }),
+      await runCreateCli(
+        [mysqlDir, '--template', 'landing', '--db', 'mysql', '--yes'],
+        { cwd: root, stdout: () => {}, stderr: () => {}, isTTY: false },
+      ),
     ).toBe(0);
-    expect(existsSync(join(minDir, 'src/app/page.tsx'))).toBe(true);
-    expect(existsSync(join(minDir, 'src/app/[slug]/page.tsx'))).toBe(false);
-    const minCfg = await readFile(join(minDir, 'src/cms/rvcms.config.ts'), 'utf8');
-    expect(minCfg).not.toContain("field.text('accentColor'");
-    expect(minCfg).not.toContain("field.text('backgroundColor'");
+    const mysqlPkg = JSON.parse(await readFile(join(mysqlDir, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(mysqlPkg.dependencies['@rvcms/db-mysql']).toBe('^0.1.0');
+    const mysqlCfg = await readFile(join(mysqlDir, 'src/cms/rvcms.config.ts'), 'utf8');
+    expect(mysqlCfg).toContain("from '@rvcms/db-mysql'");
+    expect(mysqlCfg).toContain('mysqlAdapter');
+    const mysqlNextCfg = await readFile(join(mysqlDir, 'next.config.ts'), 'utf8');
+    expect(mysqlNextCfg).toContain("serverExternalPackages: ['mysql2']");
   });
 
-  it('rejects non-empty directories without --force and invalid flag values', async () => {
+  it('rejects removed templates, non-empty directories without --force, and invalid flag values', async () => {
     const root = await makeTempDir();
     const target = join(root, 'existing');
     await runCreateCli([target, '--yes'], {
@@ -212,6 +258,176 @@ describe('create-rvcms', () => {
     });
     expect(badFlagCode).toBe(1);
     expect(errs.join('\n')).toContain('Invalid database');
+
+    for (const removed of ['minimal', 'blog']) {
+      errs.length = 0;
+      const removedCode = await runCreateCli(
+        [join(root, `x-${removed}`), '--template', removed, '--yes'],
+        { cwd: root, stdout: () => {}, stderr: (l) => errs.push(l), isTTY: false },
+      );
+      expect(removedCode).toBe(1);
+      expect(errs.join('\n')).toContain('Invalid template');
+    }
+  });
+
+  it('supports arrow keys, j/k, numeric shortcuts, wrap-around, and Ctrl+C in promptSelect', async () => {
+    const options = [
+      { value: 'a', label: 'Alpha', hint: 'First' },
+      { value: 'b', label: 'Beta', hint: 'Second' },
+      { value: 'c', label: 'Gamma', hint: 'Third' },
+    ] as const;
+
+    // Arrow down twice -> c, arrow down wraps -> a, arrow up wraps -> c, Enter -> c
+    const s1 = createMockTtyStreams();
+    const p1 = promptSelect({
+      message: 'Pick one',
+      options,
+      defaultValue: 'a',
+      streams: { input: s1.input, output: s1.output, color: false },
+    });
+    await s1.sendKeys(['\x1b[B', '\x1b[B', '\x1b[B', '\x1b[A', '\r']);
+    expect(await p1).toBe('c');
+    expect(s1.input.setRawMode).toHaveBeenCalledWith(true);
+    expect(s1.input.setRawMode).toHaveBeenLastCalledWith(false);
+    expect(s1.getOutput()).toContain('\x1b[?25h');
+    expect(s1.getOutput()).toContain('✔ Pick one · Gamma');
+
+    // j/k navigation + numeric shortcut '2'
+    const s2 = createMockTtyStreams();
+    const p2 = promptSelect({
+      message: 'Pick shortcut',
+      options,
+      defaultValue: 'a',
+      streams: { input: s2.input, output: s2.output, color: false },
+    });
+    await s2.sendKeys(['j', 'k', '2', '\r']);
+    expect(await p2).toBe('b');
+
+    // Ctrl+C cancels and restores cursor / raw mode
+    const s3 = createMockTtyStreams();
+    const p3 = promptSelect({
+      message: 'Cancel me',
+      options,
+      defaultValue: 'a',
+      streams: { input: s3.input, output: s3.output, color: false },
+    });
+    await s3.sendKeys(['\u0003']);
+    await expect(p3).rejects.toBeInstanceOf(PromptCancelledError);
+    expect(s3.input.setRawMode).toHaveBeenLastCalledWith(false);
+    expect(s3.getOutput()).toContain('\x1b[?25h');
+    expect(s3.getOutput()).toContain('✖ Cancel me · Cancelled');
+  });
+
+  it('supports interactive Yes/No toggling and Ctrl+C in promptConfirm', async () => {
+    const s1 = createMockTtyStreams();
+    const p1 = promptConfirm({
+      message: 'Install?',
+      defaultValue: true,
+      streams: { input: s1.input, output: s1.output, color: false },
+    });
+    await s1.sendKeys(['\r']);
+    expect(await p1).toBe(true);
+    expect(s1.getOutput()).toContain('✔ Install? · Yes');
+
+    const s2 = createMockTtyStreams();
+    const p2 = promptConfirm({
+      message: 'Install?',
+      defaultValue: true,
+      streams: { input: s2.input, output: s2.output, color: false },
+    });
+    await s2.sendKeys(['\x1b[C', '\r']);
+    expect(await p2).toBe(false);
+    expect(s2.getOutput()).toContain('✔ Install? · No');
+
+    const s3 = createMockTtyStreams();
+    const p3 = promptConfirm({
+      message: 'Install?',
+      defaultValue: false,
+      streams: { input: s3.input, output: s3.output, color: false },
+    });
+    await s3.sendKeys(['n', '\r']);
+    expect(await p3).toBe(false);
+
+    const s4 = createMockTtyStreams();
+    const p4 = promptConfirm({
+      message: 'Install?',
+      defaultValue: true,
+      streams: { input: s4.input, output: s4.output, color: false },
+    });
+    await s4.sendKeys(['\u0003']);
+    await expect(p4).rejects.toBeInstanceOf(PromptCancelledError);
+    expect(s4.input.setRawMode).toHaveBeenLastCalledWith(false);
+    expect(s4.getOutput()).toContain('\x1b[?25h');
+  });
+
+  it('runs full interactive wizard in TTY mode and scaffolds selected options', async () => {
+    const root = await makeTempDir();
+    const tty = createMockTtyStreams();
+    const logs: string[] = [];
+
+    const cliPromise = runCreateCli([], {
+      cwd: root,
+      isTTY: true,
+      stdin: tty.input,
+      stdoutStream: tty.output,
+      stdout: (line) => logs.push(line),
+      stderr: (line) => logs.push(line),
+    });
+
+    // 1. Project directory: "interactive-app" + Enter
+    // 2. Starter template: Enter (landing)
+    // 3. Database: down (mysql) + Enter
+    // 4. Storage: down (s3) + Enter
+    // 5. Email: down (smtp) + Enter
+    // 6. Package manager: '1' (pnpm) + Enter
+    // 7. Install dependencies: right (No) + Enter
+    await tty.sendKeys([
+      'interactive-app\n',
+      '\r',
+      '\x1b[B', '\r',
+      '\x1b[B', '\r',
+      '\x1b[B', '\r',
+      '1', '\r',
+      '\x1b[C', '\r',
+    ]);
+
+    const code = await cliPromise;
+    expect(code).toBe(0);
+
+    const target = join(root, 'interactive-app');
+    expect(existsSync(target)).toBe(true);
+    const pkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8')) as {
+      name: string;
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.name).toBe('interactive-app');
+    expect(pkg.dependencies['@rvcms/db-mysql']).toBe('^0.1.0');
+    expect(pkg.dependencies['@rvcms/storage-s3']).toBe('^0.1.0');
+    expect(pkg.dependencies['@rvcms/email-smtp']).toBe('^0.1.0');
+    const nextConfig = await readFile(join(target, 'next.config.ts'), 'utf8');
+    expect(nextConfig).toContain("serverExternalPackages: ['mysql2']");
+    expect(logs.join('\n')).toContain('Template: landing | DB: mysql | Storage: s3 | Email: smtp');
+  });
+
+  it('exits with code 130 without scaffolding when cancelled via Ctrl+C', async () => {
+    const root = await makeTempDir();
+    const tty = createMockTtyStreams();
+    const logs: string[] = [];
+
+    const cliPromise = runCreateCli(['cancelled-app'], {
+      cwd: root,
+      isTTY: true,
+      stdin: tty.input,
+      stdoutStream: tty.output,
+      stdout: (line) => logs.push(line),
+      stderr: (line) => logs.push(line),
+    });
+
+    await tty.sendKeys(['\u0003']);
+    const code = await cliPromise;
+    expect(code).toBe(130);
+    expect(logs.join('\n')).toContain('Setup cancelled.');
+    expect(existsSync(join(root, 'cancelled-app'))).toBe(false);
   });
 
   it('strips leaked npm_config_* flags like allow_scripts before spawning install', () => {

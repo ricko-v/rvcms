@@ -11,6 +11,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
   RocketOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { BaseDocument, SchemaCollectionSummary } from '@rvcms/core';
 import {
@@ -21,6 +22,7 @@ import {
   Checkbox,
   Drawer,
   Input,
+  Modal,
   Popconfirm,
   Select,
   Space,
@@ -649,6 +651,14 @@ export function ContentTypesView({
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
+  // AI Schema Architect state
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [aiModel, setAiModel] = useState<string | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiMode, setAiMode] = useState<'create' | 'extend'>('create');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+
   const loadContentTypes = useCallback(async () => {
     setLoading(true);
     try {
@@ -662,6 +672,108 @@ export function ContentTypesView({
       setLoading(false);
     }
   }, [api, message]);
+
+  useEffect(() => {
+    api
+      .getAiStatus()
+      .then((status) => {
+        setAiConfigured(Boolean(status.configured));
+        setAiModel(status.model ?? null);
+      })
+      .catch(() => {
+        setAiConfigured(false);
+      });
+  }, [api]);
+
+  const openAiModal = (mode: 'create' | 'extend') => {
+    if (!aiConfigured) {
+      message.info(
+        'Configure GEMINI_API_KEY or OPENAI_API_KEY to enable AI Schema Architect.',
+      );
+      return;
+    }
+    setAiMode(mode);
+    setAiPrompt('');
+    setAiModalOpen(true);
+  };
+
+  const handleAiSchemaSubmit = async () => {
+    const trimmed = aiPrompt.trim();
+    if (!trimmed) {
+      message.warning(
+        aiMode === 'create'
+          ? 'Describe the content type you want to create.'
+          : 'Describe the fields you want to add.',
+      );
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const res = await api.aiGenerateSchema({
+        prompt: trimmed,
+        mode: aiMode,
+        ...(aiMode === 'extend'
+          ? {
+              existingCollection: {
+                slug: slug.trim() || undefined,
+                label: label.trim() || undefined,
+                fields: fields
+                  .filter((f) => f.name.trim())
+                  .map((f) => ({ name: f.name.trim(), type: f.type })),
+              },
+            }
+          : {}),
+      });
+
+      if (aiMode === 'create' && res.collection) {
+        const col = res.collection;
+        setEditing(null);
+        setLabel(col.label);
+        setPluralLabel(col.pluralLabel);
+        setSlug(col.slug);
+        setSlugTouched(true);
+        setDescription(col.description);
+        setDrafts(col.drafts);
+        setSoftDelete(col.softDelete);
+        setVersions(col.versions);
+        setPublicRead(col.publicRead);
+        setUseAsTitle(col.useAsTitle);
+        setPreviewPath(col.previewPath ?? '');
+        setFields(docFieldsToBuilder(col.fields));
+        setAiModalOpen(false);
+        setDrawerOpen(true);
+        message.success(
+          res.rationale
+            ? `AI drafted "${col.label}": ${res.rationale}`
+            : `AI drafted "${col.label}" — review fields and click Create & Sync DB.`,
+        );
+      } else {
+        const existingNames = new Set(
+          fields.map((f) => f.name.trim().toLowerCase()).filter(Boolean),
+        );
+        const suggested = docFieldsToBuilder(res.fields).filter(
+          (f) => f.name && !existingNames.has(f.name.toLowerCase()),
+        );
+        if (suggested.length === 0) {
+          message.info('AI did not return any new fields to add.');
+        } else {
+          setFields((prev) => [...prev, ...suggested]);
+          setAiModalOpen(false);
+          message.success(
+            res.rationale
+              ? `Added ${suggested.length} field(s): ${res.rationale}`
+              : `Added ${suggested.length} suggested field(s) — review and save.`,
+          );
+        }
+      }
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'AI schema generation failed',
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   useEffect(() => {
     void loadContentTypes();
@@ -837,6 +949,12 @@ export function ContentTypesView({
             }}
           >
             Refresh
+          </Button>
+          <Button
+            icon={<ThunderboltOutlined />}
+            onClick={() => openAiModal('create')}
+          >
+            AI Schema Architect
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             New Content Type
@@ -1197,19 +1315,28 @@ export function ContentTypesView({
               <Typography.Title level={5} className="!mb-0">
                 Fields ({fields.length})
               </Typography.Title>
-              <Button
-                size="small"
-                type="dashed"
-                icon={<PlusOutlined />}
-                onClick={() =>
-                  setFields((prev) => [
-                    ...prev,
-                    { id: makeId(), name: '', label: 'New Field', type: 'text' },
-                  ])
-                }
-              >
-                Add Field
-              </Button>
+              <Space size={6} wrap>
+                <Button
+                  size="small"
+                  icon={<ThunderboltOutlined />}
+                  onClick={() => openAiModal('extend')}
+                >
+                  AI Suggest Fields
+                </Button>
+                <Button
+                  size="small"
+                  type="dashed"
+                  icon={<PlusOutlined />}
+                  onClick={() =>
+                    setFields((prev) => [
+                      ...prev,
+                      { id: makeId(), name: '', label: 'New Field', type: 'text' },
+                    ])
+                  }
+                >
+                  Add Field
+                </Button>
+              </Space>
             </div>
 
             <div className="space-y-2.5">
@@ -1605,6 +1732,73 @@ export function ContentTypesView({
           </div>
         </div>
       </Drawer>
+
+      {/* AI Schema Architect Modal */}
+      <Modal
+        open={aiModalOpen}
+        onCancel={() => setAiModalOpen(false)}
+        title={
+          <Space>
+            <ThunderboltOutlined />
+            <span>
+              {aiMode === 'create' ? 'AI Schema Architect' : 'AI Suggest Fields'}
+            </span>
+            {aiModel ? (
+              <Tag className="m-0 font-mono text-[10px]">{aiModel}</Tag>
+            ) : null}
+          </Space>
+        }
+        okText={aiMode === 'create' ? 'Generate Schema' : 'Suggest Fields'}
+        confirmLoading={aiGenerating}
+        onOk={() => void handleAiSchemaSubmit()}
+        destroyOnHidden
+      >
+        <div className="space-y-3">
+          <Alert
+            type="info"
+            showIcon
+            title={
+              aiMode === 'create'
+                ? 'Describe your content type and AI will draft the slug, fields, options, and sidebar metadata inside the Builder Drawer for review before syncing the DB.'
+                : 'Describe additional fields to add to this collection. AI will avoid duplicating existing fields and append suggestions for your review.'
+            }
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {(aiMode === 'create'
+              ? [
+                  'Real estate property listings with price, location, bedrooms, gallery, and agent contact',
+                  'Job board postings with department, salary range, remote toggle, requirements, and apply URL',
+                  'Online courses with instructor, difficulty level, price, syllabus modules repeater, and cover image',
+                  'Restaurant menu items with category, price, spicy/vegan toggles, allergens, and photo',
+                ]
+              : [
+                  'Add pricing, discount price, currency, and stock quantity',
+                  'Add ratings, review count, and featured testimonial quotes',
+                  'Add media gallery repeater and technical specifications',
+                  'Add author name, publish date, reading time, and source URL',
+                ]
+            ).map((preset) => (
+              <Button
+                key={preset}
+                size="small"
+                onClick={() => setAiPrompt(preset)}
+              >
+                {preset.length > 36 ? `${preset.slice(0, 36)}…` : preset}
+              </Button>
+            ))}
+          </div>
+          <Input.TextArea
+            rows={4}
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            placeholder={
+              aiMode === 'create'
+                ? 'e.g. Car rental catalog with brand, model, year, daily rate, transmission select, availability toggle, and photo...'
+                : 'e.g. Add SEO tags, event location coordinates, and registration deadline...'
+            }
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

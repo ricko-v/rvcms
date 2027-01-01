@@ -7,6 +7,7 @@ import type {
   AiContentTone,
   AiGenerateBlocksResult,
   AiGenerateContentResult,
+  AiGenerateSchemaResult,
   AiGenerateSeoResult,
   AiGenerateThemeResult,
   AiStatusResult,
@@ -1137,6 +1138,26 @@ export class RVCMSApiClient {
   }): Promise<AiGenerateThemeResult> {
     return this.request<AiGenerateThemeResult>(
       '/plugins/ai-assistant/generate-theme',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  aiGenerateSchema(body: {
+    prompt: string;
+    mode: 'create' | 'extend';
+    locale?: string;
+    existingCollection?: {
+      slug?: string;
+      label?: string;
+      fields?: Array<{ name: string; type?: string }>;
+    };
+  }): Promise<AiGenerateSchemaResult> {
+    return this.request<AiGenerateSchemaResult>(
+      '/plugins/ai-assistant/generate-schema',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

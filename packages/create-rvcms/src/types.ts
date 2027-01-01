@@ -1,4 +1,4 @@
-export type DatabaseChoice = 'sqlite' | 'postgres';
+export type DatabaseChoice = 'sqlite' | 'postgres' | 'mysql';
 export type StorageChoice = 'local' | 's3';
 export type EmailChoice = 'console' | 'smtp';
 export type TemplateChoice = 'minimal' | 'blog' | 'landing';

@@ -1,6 +1,6 @@
 # create-rvcms
 
-Create a new Next.js App Router project pre-configured with **rvcms** — zero dependencies, interactive wizard, and production-ready starter templates.
+Create a new Next.js App Router project pre-configured with **rvcms** — zero dependencies, interactive arrow-key selector wizard, and the production-ready `landing` starter.
 
 ## Usage
 
@@ -23,8 +23,8 @@ pnpm create rvcms my-app \
 
 | Option | Values | Default |
 | --- | --- | --- |
-| `--template <name>` | `minimal`, `blog`, `landing` | `landing` |
-| `--db <adapter>` | `sqlite`, `postgres` | `sqlite` |
+| `--template <name>` | `landing` | `landing` |
+| `--db <adapter>` | `sqlite`, `postgres`, `mysql` | `sqlite` |
 | `--storage <adapter>` | `local`, `s3` | `local` |
 | `--email <adapter>` | `console`, `smtp` | `console` |
 | `--pm <manager>` | `pnpm`, `npm`, `yarn`, `bun` | auto-detected |

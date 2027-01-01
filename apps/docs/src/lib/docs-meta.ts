@@ -142,6 +142,11 @@ export const WORKSPACE_PACKAGES = [
     summary: 'PostgreSQL / Neon / Supabase / PGlite adapter with native JSONB & TIMESTAMPTZ.',
   },
   {
+    name: '@rvcms/db-mysql',
+    role: 'Database',
+    summary: 'MySQL 8/9 & MariaDB adapter powered by Drizzle ORM and mysql2.',
+  },
+  {
     name: '@rvcms/storage-local',
     role: 'Storage',
     summary: 'Local filesystem adapter with path-traversal protection.',
@@ -174,6 +179,6 @@ export const WORKSPACE_PACKAGES = [
   {
     name: 'create-rvcms',
     role: 'Scaffolder',
-    summary: 'Zero-dependency interactive wizard for minimal, blog, and modular landing starters.',
+    summary: 'Zero-dependency interactive arrow-key wizard for the modular landing starter.',
   },
 ];

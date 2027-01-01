@@ -11,7 +11,7 @@
     "seed": "pnpm --filter @rvcms/web exec rvcms seed --config src/cms/rvcms.config.ts",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "release:check": "pnpm build && pnpm typecheck && pnpm test && pnpm audit --prod && ! grep -E \"node:(dns|net|crypto|fs|util)|promisify|@rvcms/core|@libsql|drizzle-orm|nodemailer|@aws-sdk\" packages/next/dist/admin/index.js && ! grep -E \"node:\" packages/client/dist/index.js",
+    "release:check": "pnpm build && pnpm typecheck && pnpm test && pnpm audit --prod && ! grep -E \"node:(dns|net|crypto|fs|util)|promisify|@rvcms/core|@libsql|drizzle-orm|nodemailer|@aws-sdk|mysql2\" packages/next/dist/admin/index.js && ! grep -E \"node:\" packages/client/dist/index.js",
     "pack:dry-run": "pnpm -r --filter './packages/*' pack --dry-run",
     "clean": "pnpm -r clean"
   },

@@ -2,6 +2,20 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.4.0] - 2027-01-01
+
+### Added
+- **Official MySQL / MariaDB Adapter (`@rvcms/db-mysql@0.1.0`)**: Added a full Drizzle ORM + `mysql2` pool adapter supporting MySQL 8/9 and MariaDB (`VARCHAR(191)` PK, `LONGTEXT`, `DATETIME(3)`, `JSON`, `InnoDB` `utf8mb4_unicode_ci`), all 12 query operators including JSON dot-paths, additive `information_schema` `syncSchema()`, `ER_DUP_ENTRY` → `ConflictError` mapping, and `create-rvcms --db mysql` integration (including `serverExternalPackages: ['mysql2']` in generated `next.config.ts`). Verified against live MySQL 9.4.0 with 17/17 tests including all 11 official database adapter contract tests.
+- **AI Schema Architect (`@rvcms/core@0.4.0`, `@rvcms/next@0.4.0`)**: Added `POST /api/cms/plugins/ai-assistant/generate-schema` (`create` and `extend` modes) with `sanitizeGeneratedSchema()`, plus **AI Schema Architect** and **AI Suggest Fields** human-in-the-loop review modals in `/admin/content-types`.
+- **Zero-Dependency Interactive Arrow-Key Select Wizard (`create-rvcms@0.4.0`)**: Replaced typed text prompts with a pure Node.js raw-mode ANSI prompt engine (`src/prompts.ts`: `promptSelect`, `promptConfirm`, `promptText`, `PromptCancelledError`) supporting arrow/`j`/`k`/`Home`/`End`/digit-shortcut navigation, clean visual line wrapping & cursor restoration, and `Ctrl+C` / `Esc` cancellation (exit code `130`).
+
+### Changed
+- **Curated Starter Scope (`create-rvcms@0.4.0`)**: Restricted CLI starter selection to the tested `landing` starter (6 built-in themes, 12 blocks, blog, visual editing) and added interactive package manager selection (`pnpm`, `npm`, `yarn`, `bun`).
+
+### Security
+- **MySQL Adapter Hardening (`@rvcms/db-mysql@0.1.0`)**: Added `assertSafeMySqlUri()` (blocking non-`mysql:`/`mysql2:` protocols, `multipleStatements=true`, `localInfile`/`allowLoadLocalInfile`, and `LOCAL_FILES` flags), `multipleStatements: false` default, SHA-256 index name truncation (`<= 64` chars), prototype-key segment blocking (`__proto__`/`constructor`/`prototype`), `MAX_WHERE_DEPTH = 12`, empty `update()` guard, and `mysql2` in the admin client bundle purity check.
+- **AI Schema Architect Hardening (`@rvcms/core@0.4.0`)**: Enforced RBAC `allowedRoles`, per-user rate limiting, `maxInputChars` bounds, pre-normalization reserved/prototype field-name blocking, `relationTo` allowlisting, and safe relative `previewPath` validation.
+
 ## [0.3.1] - 2026-12-31
 
 ### Added

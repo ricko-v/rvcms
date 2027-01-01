@@ -1,7 +1,7 @@
 {
   "name": "create-rvcms",
-  "version": "0.3.1",
-  "description": "Create a new Next.js App Router project pre-configured with rvcms (SQLite/PostgreSQL, Local/S3 storage, SMTP, and starter templates).",
+  "version": "0.4.0",
+  "description": "Create a new Next.js App Router project pre-configured with rvcms (SQLite/PostgreSQL/MySQL, Local/S3 storage, SMTP, and interactive wizard).",
   "license": "MIT",
   "author": "ricko-v",
   "homepage": "https://github.com/ricko-v/rvcms#readme",

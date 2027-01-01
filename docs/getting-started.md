@@ -49,8 +49,8 @@ pnpm create rvcms my-app \
 
 | Flag | Values | Default |
 | --- | --- | --- |
-| `--template <name>` | `minimal`, `blog`, `landing` | `landing` |
-| `--db <adapter>` | `sqlite`, `postgres` | `sqlite` |
+| `--template <name>` | `landing` | `landing` |
+| `--db <adapter>` | `sqlite`, `postgres`, `mysql` | `sqlite` |
 | `--storage <adapter>` | `local`, `s3` | `local` |
 | `--email <adapter>` | `console`, `smtp` | `console` |
 | `--pm <manager>` | `pnpm`, `npm`, `yarn`, `bun` | auto-detected |
@@ -58,7 +58,7 @@ pnpm create rvcms my-app \
 | `-y, --yes` | skip interactive prompts | `false` |
 | `--force` | allow scaffolding into a non-empty folder | `false` |
 
-All three starter templates come pre-configured with `@rvcms/next/admin.css`, hardened Draft Preview routes (`sanitizeRelativeRedirect`), and global `accentColor` & `backgroundColor` from `site_settings` injected in `src/app/layout.tsx`.
+The interactive wizard lets you pick each option with arrow keys (no manual typing required). The `landing` starter comes pre-configured with 6 built-in themes, 12 page blocks, blog posts, `@rvcms/next/admin.css`, `@rvcms/next/themes.css`, the Visual Editing Bridge, and hardened Draft Preview routes (`sanitizeRelativeRedirect`).
 
 ## 3. Integrate into an Existing Next.js App Router Project
 

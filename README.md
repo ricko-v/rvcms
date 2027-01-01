@@ -10,7 +10,7 @@ Code-first + Schema Studio, database-agnostic, S3-ready universal headless CMS f
 
 ## Highlights
 
-- **Database-agnostic (`DatabaseAdapter`)** — SQLite / LibSQL (`@rvcms/db-sqlite`) and PostgreSQL (`@rvcms/db-postgres`, including Neon, Supabase, and PGlite) via Drizzle ORM, plus `MemoryDatabaseAdapter` for tests and a runner-agnostic contract test suite.
+- **Database-agnostic (`DatabaseAdapter`)** — SQLite / LibSQL (`@rvcms/db-sqlite`), PostgreSQL (`@rvcms/db-postgres`, including Neon, Supabase, and PGlite), and MySQL / MariaDB (`@rvcms/db-mysql`, including PlanetScale & TiDB) via Drizzle ORM, plus `MemoryDatabaseAdapter` for tests and a runner-agnostic contract test suite.
 - **Storage-agnostic (`StorageAdapter`)** — Local filesystem with path-traversal protection (`@rvcms/storage-local`) and S3-compatible object storage (`@rvcms/storage-s3`) for AWS S3, Cloudflare R2, and MinIO with SigV4 presigned browser uploads.
 - **Email-agnostic (`EmailAdapter`)** — Console adapter for local dev and SMTP (`@rvcms/email-smtp` via Nodemailer) for invites, password resets, form notifications, and test delivery.
 - **Public Site Theme System (`@rvcms/next/themes`, `/admin/themes`)** — WordPress-style switchable public themes with **6 built-in themes** (`Editorial Paper`, `SaaS Obsidian`, `Boutique Commerce`, `Swiss Studio`, `Clean Corporate`, `Minimal Writer`), live preview before activate (`?rvcms_theme=`, admin/editor-only), per-theme customizer persistence, JSON preset import/export, Level-2 React block overrides, and `defineTheme()` custom themes. See [docs/themes.md](docs/themes.md).
@@ -34,6 +34,7 @@ rvcms/
 │   ├── core/            # @rvcms/core — config, schema, 13 fields, Zod v4, query AST, RBAC, Auth/TOTP/Media/Email, analytics, forms, redirects, backup, OpenAPI, webhooks
 │   ├── db-sqlite/       # @rvcms/db-sqlite — SQLite / LibSQL adapter (Drizzle ORM)
 │   ├── db-postgres/     # @rvcms/db-postgres — PostgreSQL adapter (Drizzle ORM, native JSONB & TIMESTAMPTZ)
+│   ├── db-mysql/        # @rvcms/db-mysql — MySQL 8+ / MariaDB adapter (Drizzle ORM, mysql2)
 │   ├── storage-local/   # @rvcms/storage-local — local filesystem storage with path containment
 │   ├── storage-s3/      # @rvcms/storage-s3 — AWS S3, Cloudflare R2, MinIO adapter (SigV4 presigned URLs)
 │   ├── email-smtp/      # @rvcms/email-smtp — SMTP email adapter (Nodemailer)

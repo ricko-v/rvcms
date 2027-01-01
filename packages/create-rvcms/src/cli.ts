@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
-import { createInterface } from 'node:readline/promises';
+import {
+  PromptCancelledError,
+  promptConfirm,
+  promptSelect,
+  promptText,
+  type SelectOption,
+} from './prompts.js';
 import { detectPackageManager, scaffoldProject } from './scaffold.js';
 import type {
   DatabaseChoice,
@@ -13,15 +19,76 @@ import type {
 export interface CreateCliIo {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
+  stdin?: NodeJS.ReadStream;
+  stdoutStream?: NodeJS.WriteStream;
   cwd?: string;
   isTTY?: boolean;
 }
 
-const VALID_DBS: readonly DatabaseChoice[] = ['sqlite', 'postgres'];
+const VALID_DBS: readonly DatabaseChoice[] = ['sqlite', 'postgres', 'mysql'];
 const VALID_STORAGES: readonly StorageChoice[] = ['local', 's3'];
 const VALID_EMAILS: readonly EmailChoice[] = ['console', 'smtp'];
-const VALID_TEMPLATES: readonly TemplateChoice[] = ['minimal', 'blog', 'landing'];
+const VALID_TEMPLATES: readonly TemplateChoice[] = ['landing'];
 const VALID_PMS: readonly PackageManagerChoice[] = ['pnpm', 'npm', 'yarn', 'bun'];
+
+const TEMPLATE_OPTIONS: readonly SelectOption<TemplateChoice>[] = [
+  {
+    value: 'landing',
+    label: 'Landing',
+    hint: '6 built-in themes, 12 blocks & blog',
+  },
+];
+
+const DATABASE_OPTIONS: readonly SelectOption<DatabaseChoice>[] = [
+  {
+    value: 'sqlite',
+    label: 'SQLite / LibSQL',
+    hint: 'Zero-config local file or Turso',
+  },
+  {
+    value: 'mysql',
+    label: 'MySQL / MariaDB',
+    hint: 'mysql2 pool (MySQL 8/9 & MariaDB)',
+  },
+  {
+    value: 'postgres',
+    label: 'PostgreSQL',
+    hint: 'pg / Neon / Supabase',
+  },
+];
+
+const STORAGE_OPTIONS: readonly SelectOption<StorageChoice>[] = [
+  {
+    value: 'local',
+    label: 'Local filesystem',
+    hint: 'Stores uploads in ./uploads',
+  },
+  {
+    value: 's3',
+    label: 'S3-compatible',
+    hint: 'AWS S3, Cloudflare R2, or MinIO',
+  },
+];
+
+const EMAIL_OPTIONS: readonly SelectOption<EmailChoice>[] = [
+  {
+    value: 'console',
+    label: 'Console (dev)',
+    hint: 'Prints emails to terminal',
+  },
+  {
+    value: 'smtp',
+    label: 'SMTP',
+    hint: 'Nodemailer SMTP server',
+  },
+];
+
+const PACKAGE_MANAGER_OPTIONS: readonly SelectOption<PackageManagerChoice>[] = [
+  { value: 'pnpm', label: 'pnpm' },
+  { value: 'npm', label: 'npm' },
+  { value: 'yarn', label: 'yarn' },
+  { value: 'bun', label: 'bun' },
+];
 
 const HELP_TEXT = `
 create-rvcms — Scaffold a Next.js App Router app with rvcms
@@ -30,8 +97,8 @@ Usage:
   create-rvcms [project-dir] [options]
 
 Options:
-  --template <name>   Starter template: minimal | blog | landing (default: landing)
-  --db <adapter>      Database adapter: sqlite | postgres (default: sqlite)
+  --template <name>   Starter template: landing (default: landing)
+  --db <adapter>      Database adapter: sqlite | postgres | mysql (default: sqlite)
   --storage <adapter> Storage adapter: local | s3 (default: local)
   --email <adapter>   Email adapter: console | smtp (default: console)
   --pm <manager>      Package manager: pnpm | npm | yarn | bun (auto-detected)
@@ -73,22 +140,6 @@ function assertValidChoice<T extends string>(
   throw new Error(
     `Invalid ${label} "${value}". Expected one of: ${allowed.join(', ')}.`,
   );
-}
-
-async function promptChoice<T extends string>(
-  rl: ReturnType<typeof createInterface>,
-  question: string,
-  choices: readonly T[],
-  defaultValue: T,
-): Promise<T> {
-  const answer = (
-    await rl.question(`${question} (${choices.join(' / ')}) [${defaultValue}]: `)
-  )
-    .trim()
-    .toLowerCase();
-  if (!answer) return defaultValue;
-  if ((choices as readonly string[]).includes(answer)) return answer as T;
-  return defaultValue;
 }
 
 const PRESERVED_NPM_CONFIG_KEYS = new Set([
@@ -150,6 +201,10 @@ export async function runCreateCli(
   const stderr = io.stderr ?? ((line: string) => console.error(line));
   const cwd = io.cwd ?? process.cwd();
   const isTTY = io.isTTY ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const streams = {
+    input: io.stdin ?? process.stdin,
+    output: io.stdoutStream ?? process.stdout,
+  };
 
   if (argv.includes('-h') || argv.includes('--help')) {
     stdout(HELP_TEXT);
@@ -181,47 +236,67 @@ export async function runCreateCli(
     let email: EmailChoice = emailRaw
       ? assertValidChoice(emailRaw, VALID_EMAILS, 'email')
       : 'console';
-    const packageManager: PackageManagerChoice = pmRaw
+    let packageManager: PackageManagerChoice = pmRaw
       ? assertValidChoice(pmRaw, VALID_PMS, 'package manager')
       : detectPackageManager();
 
     let shouldInstall = installFlag && !noInstallFlag;
 
     if (!yes && isTTY) {
-      const rl = createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-      try {
-        stdout('\nWelcome to create-rvcms!\n');
-        if (!dir) {
-          const dirAns = (
-            await rl.question('Project directory [my-rvcms-app]: ')
-          ).trim();
-          dir = dirAns || 'my-rvcms-app';
-        }
-        if (!templateRaw) {
-          template = await promptChoice(rl, 'Starter template', VALID_TEMPLATES, template);
-        }
-        if (!dbRaw) {
-          db = await promptChoice(rl, 'Database adapter', VALID_DBS, db);
-        }
-        if (!storageRaw) {
-          storage = await promptChoice(rl, 'Storage adapter', VALID_STORAGES, storage);
-        }
-        if (!emailRaw) {
-          email = await promptChoice(rl, 'Email adapter', VALID_EMAILS, email);
-        }
-        if (!installFlag && !noInstallFlag) {
-          const instAns = (
-            await rl.question(`Install dependencies with ${packageManager}? (Y/n): `)
-          )
-            .trim()
-            .toLowerCase();
-          shouldInstall = instAns === '' || instAns === 'y' || instAns === 'yes';
-        }
-      } finally {
-        rl.close();
+      stdout('\ncreate-rvcms — Next.js App Router + rvcms\n');
+      if (!dir) {
+        dir = await promptText({
+          message: 'Project directory',
+          defaultValue: 'my-rvcms-app',
+          streams,
+        });
+      }
+      if (!templateRaw) {
+        template = await promptSelect({
+          message: 'Starter template',
+          options: TEMPLATE_OPTIONS,
+          defaultValue: template,
+          streams,
+        });
+      }
+      if (!dbRaw) {
+        db = await promptSelect({
+          message: 'Database adapter',
+          options: DATABASE_OPTIONS,
+          defaultValue: db,
+          streams,
+        });
+      }
+      if (!storageRaw) {
+        storage = await promptSelect({
+          message: 'Storage adapter',
+          options: STORAGE_OPTIONS,
+          defaultValue: storage,
+          streams,
+        });
+      }
+      if (!emailRaw) {
+        email = await promptSelect({
+          message: 'Email adapter',
+          options: EMAIL_OPTIONS,
+          defaultValue: email,
+          streams,
+        });
+      }
+      if (!pmRaw) {
+        packageManager = await promptSelect({
+          message: 'Package manager',
+          options: PACKAGE_MANAGER_OPTIONS,
+          defaultValue: packageManager,
+          streams,
+        });
+      }
+      if (!installFlag && !noInstallFlag) {
+        shouldInstall = await promptConfirm({
+          message: `Install dependencies with ${packageManager}?`,
+          defaultValue: true,
+          streams,
+        });
       }
     }
 
@@ -266,6 +341,10 @@ export async function runCreateCli(
     stdout('\nThen open http://localhost:3000 and http://localhost:3000/admin\n');
     return 0;
   } catch (err) {
+    if (err instanceof PromptCancelledError) {
+      stdout('\nSetup cancelled.\n');
+      return 130;
+    }
     stderr(err instanceof Error ? err.message : String(err));
     return 1;
   }

@@ -939,4 +939,169 @@ describe('aiAssistantPlugin', () => {
 
     await cms.close();
   });
+
+  it('generates and sanitizes schemas via POST /generate-schema (create & extend modes)', async () => {
+    const schemaAiPlugin = aiAssistantPlugin({
+      provider: 'custom',
+      model: 'mock-architect',
+      maxInputChars: 500,
+      complete: async (req) => {
+        if (req.userPrompt.includes('Mode: extend')) {
+          return JSON.stringify({
+            rationale: 'Adds pricing and gallery specs.',
+            fields: [
+              { name: 'title', label: 'Duplicate Title', type: 'text' },
+              { name: 'createdAt', label: 'Reserved Date', type: 'date' },
+              { name: 'price', label: 'Price', type: 'number', sidebar: true },
+              {
+                name: 'badRel',
+                label: 'Bad Relation',
+                type: 'relation',
+                relationTo: 'ghost_collection',
+              },
+              {
+                name: 'category',
+                label: 'Category',
+                type: 'relation',
+                relationTo: 'categories',
+                sidebar: true,
+              },
+            ],
+          });
+        }
+        return JSON.stringify({
+          rationale: 'Structured real estate catalog schema.',
+          collection: {
+            slug: 'properties',
+            label: 'Property',
+            pluralLabel: 'Properties',
+            description: 'Listings for sale and rent.',
+            previewPath: '//evil.example.com/steal',
+            useAsTitle: 'missingField',
+            fields: [
+              { name: 'id', label: 'Bad ID', type: 'text' },
+              { name: '__proto__', label: 'Proto', type: 'text' },
+              { name: 'title', label: 'Property Title', type: 'text', required: true },
+              { name: 'slug', label: 'Slug', type: 'slug', from: 'nonExistent', unique: true },
+              {
+                name: 'listingType',
+                label: 'Listing Type',
+                type: 'select',
+                options: ['For Sale', 'For Rent'],
+                sidebar: true,
+              },
+              { name: 'emptySelect', label: 'Empty Select', type: 'select', options: [] },
+              { name: 'price', label: 'Price', type: 'number', sidebar: true },
+              {
+                name: 'amenities',
+                label: 'Amenities',
+                type: 'array',
+                fields: [{ name: 'name', label: 'Name', type: 'text', required: true }],
+              },
+            ],
+          },
+        });
+      },
+    });
+
+    const cms = createRVCMS(
+      defineConfig({
+        db: new MemoryDatabaseAdapter(),
+        plugins: [schemaAiPlugin],
+        collections: [
+          { slug: 'categories', fields: [field.text('name', { required: true })] },
+          { slug: 'properties', fields: [field.text('title', { required: true })] },
+        ],
+      }),
+    );
+    await cms.init();
+
+    const route = schemaAiPlugin.routes!.find((r) => r.path === '/generate-schema')!;
+
+    // Create mode: collision-dedupes slug, strips reserved/proto, downgrades empty select, strips unsafe previewPath, fixes slug.from & useAsTitle
+    const createRes = await route.handler(
+      makeRouteCtx(cms, 'POST', '/generate-schema', {
+        mode: 'create',
+        prompt: 'Real estate property listings',
+      }),
+    );
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()) as {
+      mode: string;
+      collection: {
+        slug: string;
+        useAsTitle?: string;
+        previewPath?: string;
+        fields: Array<Record<string, unknown>>;
+      };
+      rationale?: string;
+    };
+    expect(created.mode).toBe('create');
+    expect(created.collection.slug).toBe('properties_2');
+    expect(created.collection.previewPath).toBeUndefined();
+    expect(created.collection.useAsTitle).toBe('title');
+    expect(created.rationale).toContain('real estate');
+    const fieldNames = created.collection.fields.map((f) => f.name);
+    expect(fieldNames).not.toContain('id');
+    expect(fieldNames).not.toContain('__proto__');
+    expect(fieldNames).toContain('title');
+    expect(created.collection.fields.find((f) => f.name === 'slug')?.from).toBe('title');
+    expect(created.collection.fields.find((f) => f.name === 'emptySelect')?.type).toBe('text');
+    expect(created.collection.fields.find((f) => f.name === 'listingType')?.admin).toEqual({
+      position: 'sidebar',
+    });
+
+    // Extend mode: skips duplicate `title` & reserved `createdAt`, downgrades unknown `relationTo`, keeps valid `categories`
+    const extendRes = await route.handler(
+      makeRouteCtx(cms, 'POST', '/generate-schema', {
+        mode: 'extend',
+        prompt: 'Add pricing and category relation',
+        existingCollection: {
+          slug: 'properties',
+          label: 'Property',
+          fields: [{ name: 'title', type: 'text' }],
+        },
+      }),
+    );
+    expect(extendRes.status).toBe(200);
+    const extended = (await extendRes.json()) as {
+      mode: string;
+      fields: Array<Record<string, unknown>>;
+    };
+    expect(extended.mode).toBe('extend');
+    expect(extended.fields.map((f) => f.name)).toEqual(['price', 'badRel', 'category']);
+    expect(extended.fields.find((f) => f.name === 'badRel')?.type).toBe('text');
+    expect(extended.fields.find((f) => f.name === 'category')?.relationTo).toBe('categories');
+
+    // Oversized prompt rejected (400)
+    await expect(
+      route.handler(
+        makeRouteCtx(cms, 'POST', '/generate-schema', {
+          mode: 'create',
+          prompt: 'x'.repeat(600),
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Viewer denied (403)
+    const viewerRes = route.handler({
+      ...makeRouteCtx(cms, 'POST', '/generate-schema', {
+        mode: 'create',
+        prompt: 'Test',
+      }),
+      req: {
+        user: {
+          id: 'v1',
+          email: 'v@rvcms.dev',
+          name: 'Viewer',
+          role: 'viewer',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    });
+    await expect(viewerRes).rejects.toMatchObject({ statusCode: 403 });
+
+    await cms.close();
+  });
 });

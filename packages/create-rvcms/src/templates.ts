@@ -15,8 +15,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     '@ant-design/icons': '^6.3.4',
     '@ant-design/nextjs-registry': '^1.3.0',
     '@rvcms/client': '^0.1.0',
-    '@rvcms/core': '^0.3.1',
-    '@rvcms/next': '^0.3.1',
+    '@rvcms/core': '^0.4.0',
+    '@rvcms/next': '^0.4.0',
     '@tiptap/extension-image': '^3.35.3',
     '@tiptap/react': '^3.35.3',
     '@tiptap/starter-kit': '^3.35.3',
@@ -28,6 +28,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
 
   if (opts.db === 'postgres') {
     dependencies['@rvcms/db-postgres'] = '^0.1.0';
+  } else if (opts.db === 'mysql') {
+    dependencies['@rvcms/db-mysql'] = '^0.1.0';
   } else {
     dependencies['@rvcms/db-sqlite'] = '^0.1.0';
   }
@@ -83,6 +85,12 @@ function buildEnvExample(opts: ResolvedScaffoldOptions): string {
       '',
       '# PostgreSQL Database',
       'DATABASE_URL=postgres://postgres:postgres@localhost:5432/rvcms',
+    );
+  } else if (opts.db === 'mysql') {
+    lines.push(
+      '',
+      '# MySQL / MariaDB Database',
+      'DATABASE_URL=mysql://root:root@localhost:3306/rvcms',
     );
   } else {
     lines.push(
@@ -146,6 +154,8 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
 
   if (opts.db === 'postgres') {
     imports.push(`import { postgresAdapter } from '@rvcms/db-postgres';`);
+  } else if (opts.db === 'mysql') {
+    imports.push(`import { mysqlAdapter } from '@rvcms/db-mysql';`);
   } else {
     imports.push(`import { sqliteAdapter } from '@rvcms/db-sqlite';`);
   }
@@ -168,7 +178,12 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
       connectionString:
         process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/rvcms',
     }),`
-      : `    db: sqliteAdapter({
+      : opts.db === 'mysql'
+        ? `    db: mysqlAdapter({
+      uri:
+        process.env.DATABASE_URL ?? 'mysql://root:root@localhost:3306/rvcms',
+    }),`
+        : `    db: sqliteAdapter({
       url: process.env.SQLITE_URL ?? 'file:./rvcms.db',
       authToken: process.env.SQLITE_AUTH_TOKEN || undefined,
     }),`;
@@ -4053,7 +4068,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  poweredByHeader: false,
+  poweredByHeader: false,${opts.db === 'mysql' ? `\n  serverExternalPackages: ['mysql2'],` : ''}
   async headers() {
     return [
       {

@@ -100,6 +100,430 @@ export interface AiGenerateThemeResult {
   model: string;
 }
 
+export type AiSchemaFieldType =
+  | 'text'
+  | 'textarea'
+  | 'richtext'
+  | 'number'
+  | 'boolean'
+  | 'date'
+  | 'select'
+  | 'slug'
+  | 'media'
+  | 'relation'
+  | 'json'
+  | 'array'
+  | 'blocks';
+
+export interface AiGeneratedSchemaField {
+  name: string;
+  label: string;
+  type: AiSchemaFieldType;
+  required?: boolean;
+  unique?: boolean;
+  localized?: boolean;
+  admin?: { position?: 'sidebar' };
+  options?: Array<{ label: string; value: string }>;
+  from?: string;
+  relationTo?: string;
+  multiple?: boolean;
+  format?: 'tiptap-json';
+  includeTime?: boolean;
+  fields?: AiGeneratedSchemaField[];
+  blocks?: Array<{
+    type: string;
+    label: string;
+    fields: AiGeneratedSchemaField[];
+  }>;
+}
+
+export interface AiGeneratedCollectionSchema {
+  slug: string;
+  label: string;
+  pluralLabel: string;
+  description: string;
+  drafts: boolean;
+  softDelete: boolean;
+  versions: boolean;
+  publicRead: boolean;
+  useAsTitle?: string;
+  previewPath?: string;
+  fields: AiGeneratedSchemaField[];
+}
+
+export interface AiGenerateSchemaResult {
+  mode: 'create' | 'extend';
+  collection?: AiGeneratedCollectionSchema;
+  fields: AiGeneratedSchemaField[];
+  rationale?: string;
+  provider: string;
+  model: string;
+}
+
+const AI_SCHEMA_FIELD_TYPES: ReadonlySet<AiSchemaFieldType> = new Set([
+  'text',
+  'textarea',
+  'richtext',
+  'number',
+  'boolean',
+  'date',
+  'select',
+  'slug',
+  'media',
+  'relation',
+  'json',
+  'array',
+  'blocks',
+]);
+
+const RESERVED_SCHEMA_FIELD_NAMES = new Set([
+  'id',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'scheduledPublishAt',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+const RESERVED_SCHEMA_COLLECTION_SLUGS = new Set([
+  'users',
+  'sessions',
+  'media',
+  'api_keys',
+  'audit_logs',
+  'revisions',
+  'webhooks',
+  'roles',
+  'menus',
+  'forms',
+  'form_submissions',
+  'redirects',
+  'content_types',
+  'document_comments',
+  'analytics_events',
+  'password_resets',
+  'admin',
+  'api',
+  'sitemap',
+  'rss',
+  'robots',
+]);
+
+function normalizeSchemaSlug(raw: unknown): string {
+  const base = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^[^a-z]+/, '')
+    .slice(0, 48);
+  return base || 'custom_items';
+}
+
+function normalizeSchemaFieldName(raw: unknown): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^[^a-zA-Z]+/, '')
+    .slice(0, 48);
+  return cleaned;
+}
+
+function sanitizePreviewPath(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, 100);
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    /[<>"'\s]/.test(trimmed)
+  ) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+function sanitizeSchemaFieldList(
+  rawFields: unknown,
+  options: {
+    availableRelationSlugs: Set<string>;
+    existingFieldNames?: Set<string>;
+    maxFields: number;
+    depth: number;
+  },
+): AiGeneratedSchemaField[] {
+  if (!Array.isArray(rawFields) || options.depth > 2) return [];
+  const seen = new Set<string>();
+  const existingLower = new Set(
+    Array.from(options.existingFieldNames ?? []).map((n) => n.toLowerCase()),
+  );
+  const result: AiGeneratedSchemaField[] = [];
+
+  for (const raw of rawFields) {
+    if (result.length >= options.maxFields) break;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const obj = raw as Record<string, unknown>;
+    const rawTrimmed = typeof obj.name === 'string' ? obj.name.trim() : '';
+    if (!rawTrimmed || RESERVED_SCHEMA_FIELD_NAMES.has(rawTrimmed)) continue;
+    const rawName = normalizeSchemaFieldName(rawTrimmed);
+    if (!rawName) continue;
+    if (
+      RESERVED_SCHEMA_FIELD_NAMES.has(rawName) ||
+      existingLower.has(rawName.toLowerCase()) ||
+      seen.has(rawName.toLowerCase())
+    ) {
+      continue;
+    }
+
+    const rawType = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : 'text';
+    let fieldType: AiSchemaFieldType = AI_SCHEMA_FIELD_TYPES.has(
+      rawType as AiSchemaFieldType,
+    )
+      ? (rawType as AiSchemaFieldType)
+      : 'text';
+
+    // Prevent deeply nested arrays/blocks beyond depth 2
+    if (options.depth >= 2 && (fieldType === 'array' || fieldType === 'blocks')) {
+      fieldType = 'json';
+    }
+
+    const label =
+      typeof obj.label === 'string' && obj.label.trim()
+        ? obj.label.trim().slice(0, 64)
+        : rawName;
+
+    const fieldOut: AiGeneratedSchemaField = {
+      name: rawName,
+      label,
+      type: fieldType,
+      ...(obj.required === true ? { required: true } : {}),
+      ...(obj.unique === true ? { unique: true } : {}),
+      ...(obj.localized === true ? { localized: true } : {}),
+    };
+
+    const isSidebar =
+      obj.sidebar === true ||
+      (obj.admin &&
+        typeof obj.admin === 'object' &&
+        !Array.isArray(obj.admin) &&
+        (obj.admin as { position?: unknown }).position === 'sidebar');
+    if (isSidebar && options.depth === 0) {
+      fieldOut.admin = { position: 'sidebar' };
+    }
+
+    if (fieldType === 'select') {
+      const rawOpts = Array.isArray(obj.options) ? obj.options : [];
+      const seenOpts = new Set<string>();
+      const cleanOpts: Array<{ label: string; value: string }> = [];
+      for (const opt of rawOpts) {
+        if (cleanOpts.length >= 30) break;
+        let optLabel = '';
+        let optValue = '';
+        if (typeof opt === 'string') {
+          optLabel = opt.trim().slice(0, 80);
+          optValue = optLabel;
+        } else if (opt && typeof opt === 'object' && !Array.isArray(opt)) {
+          const o = opt as Record<string, unknown>;
+          optLabel = String(o.label ?? o.value ?? '').trim().slice(0, 80);
+          optValue = String(o.value ?? o.label ?? '').trim().slice(0, 80);
+        }
+        if (!optValue || seenOpts.has(optValue)) continue;
+        seenOpts.add(optValue);
+        cleanOpts.push({ label: optLabel || optValue, value: optValue });
+      }
+      if (cleanOpts.length === 0) {
+        fieldOut.type = 'text';
+      } else {
+        fieldOut.options = cleanOpts;
+      }
+    } else if (fieldType === 'relation') {
+      const target =
+        typeof obj.relationTo === 'string' ? obj.relationTo.trim() : '';
+      if (target && options.availableRelationSlugs.has(target)) {
+        fieldOut.relationTo = target;
+        if (obj.multiple === true) fieldOut.multiple = true;
+      } else {
+        fieldOut.type = 'text';
+      }
+    } else if (fieldType === 'media') {
+      if (obj.multiple === true) fieldOut.multiple = true;
+    } else if (fieldType === 'richtext') {
+      fieldOut.format = 'tiptap-json';
+    } else if (fieldType === 'date') {
+      fieldOut.includeTime = true;
+    } else if (fieldType === 'slug') {
+      if (typeof obj.from === 'string' && obj.from.trim()) {
+        const candidateFrom = normalizeSchemaFieldName(obj.from);
+        if (candidateFrom) fieldOut.from = candidateFrom;
+      }
+    } else if (fieldType === 'array') {
+      const subFields = sanitizeSchemaFieldList(obj.fields, {
+        availableRelationSlugs: options.availableRelationSlugs,
+        maxFields: 15,
+        depth: options.depth + 1,
+      });
+      if (subFields.length === 0) continue;
+      fieldOut.fields = subFields;
+    } else if (fieldType === 'blocks') {
+      const rawBlocks = Array.isArray(obj.blocks) ? obj.blocks : [];
+      const seenBlockTypes = new Set<string>();
+      const cleanBlocks: Array<{
+        type: string;
+        label: string;
+        fields: AiGeneratedSchemaField[];
+      }> = [];
+      for (const blk of rawBlocks) {
+        if (cleanBlocks.length >= 12) break;
+        if (!blk || typeof blk !== 'object' || Array.isArray(blk)) continue;
+        const b = blk as Record<string, unknown>;
+        const bType = normalizeSchemaSlug(b.type ?? b.label);
+        if (!bType || seenBlockTypes.has(bType)) continue;
+        const bFields = sanitizeSchemaFieldList(b.fields, {
+          availableRelationSlugs: options.availableRelationSlugs,
+          maxFields: 12,
+          depth: options.depth + 1,
+        });
+        if (bFields.length === 0) continue;
+        seenBlockTypes.add(bType);
+        cleanBlocks.push({
+          type: bType,
+          label:
+            typeof b.label === 'string' && b.label.trim()
+              ? b.label.trim().slice(0, 64)
+              : bType,
+          fields: bFields,
+        });
+      }
+      if (cleanBlocks.length === 0) continue;
+      fieldOut.blocks = cleanBlocks;
+    }
+
+    seen.add(rawName.toLowerCase());
+    result.push(fieldOut);
+  }
+
+  // Post-pass: ensure slug `from` points to a valid sibling text field
+  const textFieldNames = new Set(
+    result.filter((f) => f.type === 'text').map((f) => f.name),
+  );
+  const firstTextName = result.find((f) => f.type === 'text')?.name;
+  for (const f of result) {
+    if (f.type === 'slug') {
+      if (f.from && textFieldNames.has(f.from)) {
+        continue;
+      }
+      if (firstTextName) {
+        f.from = firstTextName;
+      } else {
+        delete f.from;
+      }
+    }
+  }
+
+  return result;
+}
+
+export function sanitizeGeneratedSchema(
+  raw: Record<string, unknown>,
+  options: {
+    mode: 'create' | 'extend';
+    existingSlugs?: string[];
+    existingFieldNames?: string[];
+    availableRelationSlugs?: string[];
+  },
+): {
+  collection?: AiGeneratedCollectionSchema;
+  fields: AiGeneratedSchemaField[];
+  rationale?: string;
+} {
+  const relationSet = new Set(options.availableRelationSlugs ?? []);
+  const rationale =
+    typeof raw.rationale === 'string' && raw.rationale.trim()
+      ? raw.rationale.trim().slice(0, 240)
+      : undefined;
+
+  if (options.mode === 'extend') {
+    const fields = sanitizeSchemaFieldList(raw.fields, {
+      availableRelationSlugs: relationSet,
+      existingFieldNames: new Set(options.existingFieldNames ?? []),
+      maxFields: 20,
+      depth: 0,
+    });
+    return { fields, ...(rationale ? { rationale } : {}) };
+  }
+
+  const colObj =
+    raw.collection &&
+    typeof raw.collection === 'object' &&
+    !Array.isArray(raw.collection)
+      ? (raw.collection as Record<string, unknown>)
+      : raw;
+
+  const takenSlugs = new Set([
+    ...RESERVED_SCHEMA_COLLECTION_SLUGS,
+    ...(options.existingSlugs ?? []).map((s) => s.toLowerCase()),
+  ]);
+  const baseSlug = normalizeSchemaSlug(colObj.slug ?? colObj.pluralLabel ?? colObj.label);
+  let slug = baseSlug;
+  let counter = 2;
+  while (takenSlugs.has(slug)) {
+    slug = `${baseSlug}_${counter}`;
+    counter += 1;
+  }
+
+  const label =
+    typeof colObj.label === 'string' && colObj.label.trim()
+      ? colObj.label.trim().slice(0, 48)
+      : slug;
+  const pluralLabel =
+    typeof colObj.pluralLabel === 'string' && colObj.pluralLabel.trim()
+      ? colObj.pluralLabel.trim().slice(0, 64)
+      : `${label}s`;
+  const description =
+    typeof colObj.description === 'string'
+      ? colObj.description.trim().slice(0, 200)
+      : '';
+
+  const fields = sanitizeSchemaFieldList(colObj.fields ?? raw.fields, {
+    availableRelationSlugs: relationSet,
+    maxFields: 25,
+    depth: 0,
+  });
+
+  const fieldNames = new Set(fields.map((f) => f.name));
+  const rawUseAsTitle =
+    typeof colObj.useAsTitle === 'string' ? colObj.useAsTitle.trim() : '';
+  const useAsTitle = fieldNames.has(rawUseAsTitle)
+    ? rawUseAsTitle
+    : fields.find((f) => f.type === 'text')?.name ?? fields[0]?.name;
+
+  const previewPath = sanitizePreviewPath(colObj.previewPath);
+
+  const collection: AiGeneratedCollectionSchema = {
+    slug,
+    label,
+    pluralLabel,
+    description,
+    drafts: colObj.drafts !== false,
+    softDelete: colObj.softDelete !== false,
+    versions: colObj.versions === true,
+    publicRead: colObj.publicRead !== false,
+    ...(useAsTitle ? { useAsTitle } : {}),
+    ...(previewPath ? { previewPath } : {}),
+    fields,
+  };
+
+  return {
+    collection,
+    fields,
+    ...(rationale ? { rationale } : {}),
+  };
+}
+
 export interface AiTranslateResult {
   fields: Record<string, string>;
   richTextFields?: Record<string, TipTapDoc>;
@@ -1536,6 +1960,139 @@ export function aiAssistantPlugin(
             themeId: targetTheme.id,
             customization,
             ...(rationale ? { rationale } : {}),
+            provider: provider.kind,
+            model: provider.model,
+          };
+          return Response.json(result);
+        },
+      },
+      {
+        method: 'POST',
+        path: '/generate-schema',
+        summary: 'Generate a new dynamic content type schema or suggest additive fields',
+        requireAuth: true,
+        handler: async ({ cms, request, req }) => {
+          assertAllowedRole(req);
+          checkRateLimit(req.user?.id);
+          const provider = requireProvider();
+          const body = await readJsonPayload(request);
+
+          const rawPrompt =
+            typeof body.prompt === 'string' ? body.prompt.trim() : '';
+          if (!rawPrompt) {
+            throw new ValidationError([
+              {
+                path: 'prompt',
+                message: 'Describe the content type or fields you want to generate.',
+              },
+            ]);
+          }
+          if (rawPrompt.length > maxInputChars) {
+            throw new ValidationError([
+              {
+                path: 'prompt',
+                message: `Prompt exceeds maximum length (${maxInputChars} characters).`,
+              },
+            ]);
+          }
+
+          const mode: 'create' | 'extend' =
+            body.mode === 'extend' ? 'extend' : 'create';
+          const locale =
+            typeof body.locale === 'string'
+              ? body.locale.trim().slice(0, 16)
+              : '';
+
+          const existingSlugs = cms.config.collections.map((c) => c.slug);
+          const relationTargets = cms.config.collections
+            .filter((c) => !c.admin?.hidden)
+            .map((c) => ({
+              slug: c.slug,
+              label: c.pluralLabel ?? c.label ?? c.slug,
+            }));
+          const availableRelationSlugs = relationTargets.map((r) => r.slug);
+
+          const existingColObj =
+            body.existingCollection &&
+            typeof body.existingCollection === 'object' &&
+            !Array.isArray(body.existingCollection)
+              ? (body.existingCollection as Record<string, unknown>)
+              : null;
+          const existingFieldNames = Array.isArray(existingColObj?.fields)
+            ? existingColObj.fields
+                .slice(0, 60)
+                .map((f) => {
+                  if (typeof f === 'string') return f.trim();
+                  if (f && typeof f === 'object' && !Array.isArray(f)) {
+                    return String((f as { name?: unknown }).name ?? '').trim();
+                  }
+                  return '';
+                })
+                .filter(Boolean)
+            : [];
+          const existingColLabel =
+            typeof existingColObj?.label === 'string'
+              ? existingColObj.label.trim().slice(0, 64)
+              : '';
+          const existingColSlug =
+            typeof existingColObj?.slug === 'string'
+              ? existingColObj.slug.trim().slice(0, 64)
+              : '';
+
+          const systemPrompt =
+            mode === 'extend'
+              ? [
+                  'You are a principal headless CMS schema architect.',
+                  'Return ONLY a valid JSON object matching:',
+                  '{ "rationale": "<1 short sentence>", "fields": [ { "name": "camelCase", "label": "Human Label", "type": "text|textarea|richtext|number|boolean|date|select|slug|media|relation|json|array|blocks", "required": false, "unique": false, "localized": false, "sidebar": false, "options": ["opt1"], "from": "title", "relationTo": "<slug>", "multiple": false, "fields": [], "blocks": [] } ] }',
+                  'Rules: (1) Suggest only NEW additive fields that do not duplicate existingFieldNames. (2) Never use reserved names (id, status, createdAt, updatedAt, deletedAt, scheduledPublishAt). (3) Use select options as strings. (4) Use relationTo ONLY from availableRelationTargets. (5) Return ONLY JSON.',
+                ].join(' ')
+              : [
+                  'You are a principal headless CMS schema architect.',
+                  'Return ONLY a valid JSON object matching:',
+                  '{ "rationale": "<1 short sentence>", "collection": { "slug": "lowercase_snake", "label": "Singular", "pluralLabel": "Plural", "description": "<short summary>", "drafts": true, "softDelete": true, "versions": false, "publicRead": true, "useAsTitle": "title", "previewPath": "/items/:slug", "fields": [ { "name": "camelCase", "label": "Human Label", "type": "text|textarea|richtext|number|boolean|date|select|slug|media|relation|json|array|blocks", "required": false, "unique": false, "localized": false, "sidebar": false, "options": ["opt1"], "from": "title", "relationTo": "<slug>", "multiple": false, "fields": [], "blocks": [] } ] } }',
+                  'Rules: (1) Always include a primary text title/name field and a unique slug field pointing "from" to it. (2) Put metadata fields (price, category, date, featured, media, toggles) on sidebar: true. (3) Never use reserved names (id, status, createdAt, updatedAt, deletedAt, scheduledPublishAt) or existingSlugs. (4) Use relationTo ONLY from availableRelationTargets. (5) Return ONLY JSON.',
+                ].join(' ');
+
+          const userPrompt = [
+            `Mode: ${mode}`,
+            locale ? `Preferred label language/locale: ${locale}` : '',
+            mode === 'extend' && (existingColLabel || existingColSlug)
+              ? `Existing collection: ${existingColLabel || existingColSlug} (${existingColSlug || 'custom'})\nExisting field names (do NOT duplicate): ${JSON.stringify(existingFieldNames)}`
+              : `Existing collection slugs (do NOT collide): ${JSON.stringify(existingSlugs)}`,
+            `Available relation targets: ${JSON.stringify(relationTargets)}`,
+            `Request:\n${rawPrompt}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+
+          const raw = await provider.complete({
+            systemPrompt,
+            userPrompt,
+            jsonMode: true,
+          });
+
+          const parsed = parseAiJsonObject(raw);
+          const sanitized = sanitizeGeneratedSchema(parsed, {
+            mode,
+            existingSlugs,
+            existingFieldNames,
+            availableRelationSlugs,
+          });
+
+          if (sanitized.fields.length === 0) {
+            throw new RVCMSError(
+              'AI provider did not return any valid schema fields.',
+              'AI_INVALID_RESPONSE',
+              502,
+            );
+          }
+
+          const result: AiGenerateSchemaResult = {
+            mode,
+            ...(sanitized.collection ? { collection: sanitized.collection } : {}),
+            fields: sanitized.fields,
+            ...(sanitized.rationale ? { rationale: sanitized.rationale } : {}),
             provider: provider.kind,
             model: provider.model,
           };

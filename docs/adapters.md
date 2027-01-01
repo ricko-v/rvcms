@@ -45,6 +45,25 @@ const db = postgresAdapter({
 });
 ```
 
+### MySQL / MariaDB (`@rvcms/db-mysql`)
+
+Uses Drizzle ORM with `mysql2/promise`. Works with MySQL 8+, MariaDB, PlanetScale, TiDB, and AWS RDS/Aurora. Uses native `JSON`, `DATETIME(3)`, `TINYINT(1)`, `VARCHAR(191)` primary keys, `VARCHAR(255)` for unique/indexed strings, `LONGTEXT` for unindexed text, and `InnoDB` (`utf8mb4_unicode_ci`).
+
+```ts
+import { mysqlAdapter } from '@rvcms/db-mysql';
+
+const db = mysqlAdapter({
+  uri: process.env.DATABASE_URL, // or connectionString alias
+  tablePrefix: 'rv_',
+});
+```
+
+You can also inject an existing `mysql2/promise` `pool` or custom Drizzle `drizzle` instance. Run the official contract suite against a live MySQL instance with:
+
+```bash
+MYSQL_TEST_URL=mysql://root:root@localhost:3306/rvcms_test pnpm --filter @rvcms/db-mysql test
+```
+
 ### Additive Schema Sync
 
 On `cms.init()` (or `rvcms db:sync`), both SQL adapters run additive schema synchronization:
