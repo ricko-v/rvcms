@@ -5,8 +5,10 @@ import {
   AppstoreOutlined,
   BgColorsOutlined,
   CloudServerOutlined,
+  CodeOutlined,
   DashboardOutlined,
   DatabaseOutlined,
+  ExportOutlined,
   FileTextOutlined,
   FolderOutlined,
   FormOutlined,
@@ -45,14 +47,24 @@ import {
   Layout,
   Menu,
   Modal,
+  Segmented,
   Select,
   Space,
+  Switch,
   Tag,
   Tooltip,
   Typography,
 } from 'antd';
 import type { ItemType } from 'antd/es/menu/interface';
 import { useEffect, useState, type ReactNode } from 'react';
+import {
+  filterMenuNodesForMode,
+  localizeSidebarLabel,
+  resolveAdminMenuRoute,
+  useAdminUiPrefs,
+  type AdminStudioMode,
+  type AdminUiLocale,
+} from '../lib/admin-ui-prefs.js';
 import type { AdminSchemaResponse, RVCMSApiClient } from '../lib/api-client.js';
 import { useRVCMSTheme } from '../theme/theme-provider.js';
 import { AccountSecurityModal } from './account-security-modal.js';
@@ -120,60 +132,48 @@ function renderMenuIcon(name?: string): ReactNode {
   }
 }
 
-function resolveMenuItemKey(item: MenuItemNode): string {
-  if (item.type === 'collection' && item.target) {
-    return `/collections/${item.target}`;
-  }
-  if (item.type === 'global' && item.target) {
-    return `/globals/${item.target}`;
-  }
-  if (item.type === 'system' && item.target) {
-    return item.target;
-  }
-  if (item.type === 'custom' && item.target) {
-    return item.openInNewTab || /^https?:\/\//i.test(item.target)
-      ? `external:${item.target}`
-      : item.target;
-  }
-  return `group:${item.id}`;
-}
-
-function renderNodeLabel(node: MenuItemNode): ReactNode {
-  if (!node.badge) return node.label;
+function renderNodeLabel(label: string, badge?: string): ReactNode {
+  if (!badge) return label;
   return (
     <span className="flex items-center justify-between gap-2">
-      <span className="truncate">{node.label}</span>
+      <span className="truncate">{label}</span>
       <Tag color="blue" className="m-0 px-1.5 text-[10px] leading-4">
-        {node.badge}
+        {badge}
       </Tag>
     </span>
   );
 }
 
-function convertMenuNodes(nodes: MenuItemNode[]): ItemType[] {
+function convertMenuNodes(
+  nodes: MenuItemNode[],
+  locale: AdminUiLocale,
+  mode: AdminStudioMode,
+): ItemType[] {
   return nodes.map((node) => {
     if (node.type === 'group') {
+      const groupKey = `group:${node.id}`;
       return {
         type: 'group' as const,
-        key: `group:${node.id}`,
-        label: node.label,
-        children: convertMenuNodes(node.children ?? []),
+        key: groupKey,
+        label: localizeSidebarLabel(groupKey, node.label, locale, mode),
+        children: convertMenuNodes(node.children ?? [], locale, mode),
       };
     }
-    const key = resolveMenuItemKey(node);
+    const key = resolveAdminMenuRoute(node);
+    const label = localizeSidebarLabel(key, node.label, locale, mode);
     const hasChildren = Array.isArray(node.children) && node.children.length > 0;
     if (hasChildren) {
       return {
         key,
         icon: renderMenuIcon(node.icon),
-        label: renderNodeLabel(node),
-        children: convertMenuNodes(node.children!),
+        label: renderNodeLabel(label, node.badge),
+        children: convertMenuNodes(node.children!, locale, mode),
       };
     }
     return {
       key,
       icon: renderMenuIcon(node.icon),
-      label: renderNodeLabel(node),
+      label: renderNodeLabel(label, node.badge),
     };
   });
 }
@@ -198,6 +198,8 @@ export function AdminShell({
     effectiveCustomization,
     setThemeKey,
   } = useRVCMSTheme();
+  const { locale, setLocale, studioMode, setStudioMode, isDeveloperMode, t } =
+    useAdminUiPrefs();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [appearanceModalOpen, setAppearanceModalOpen] = useState(false);
@@ -274,87 +276,62 @@ export function AdminShell({
       ? `/globals/${routePath.split('/')[2] ?? ''}`
       : routePath;
 
-  const fallbackMenuItems: ItemType[] = [
-    {
-      key: '/',
-      icon: <DashboardOutlined />,
-      label: 'Dashboard',
-    },
-    ...(userCollections.length > 0
-      ? [
-          {
-            type: 'group' as const,
-            label: 'Collections',
-            children: userCollections.map((col) => ({
-              key: `/collections/${col.slug}`,
-              icon: <FileTextOutlined />,
-              label: col.pluralLabel ?? col.label ?? col.slug,
-            })),
-          },
-        ]
+  const designMediaItems: ItemType[] = [
+    ...(canSys('theme')
+      ? [{ key: '/themes', icon: <SkinOutlined />, label: t.siteThemes }]
       : []),
-    ...(visibleGlobals.length > 0
-      ? [
-          {
-            type: 'group' as const,
-            label: 'Globals',
-            children: visibleGlobals.map((g) => ({
-              key: `/globals/${g.slug}`,
-              icon: <SettingOutlined />,
-              label: g.label ?? g.slug,
-            })),
-          },
-        ]
+    ...(canSys('media') || user.role === 'viewer'
+      ? [{ key: '/media', icon: <PictureOutlined />, label: t.mediaLibrary }]
       : []),
-    {
-      type: 'group',
-      label: 'System',
-      children: [
-        ...(canSys('media') || user.role === 'viewer'
+    ...(canSys('menus')
+      ? [{ key: '/menus', icon: <MenuOutlined />, label: t.menus }]
+      : []),
+    ...(canSys('forms')
+      ? [{ key: '/forms', icon: <FormOutlined />, label: t.forms }]
+      : []),
+  ];
+
+  const settingsTeamItems: ItemType[] = [
+    ...visibleGlobals.map((g) => ({
+      key: `/globals/${g.slug}`,
+      icon: <SettingOutlined />,
+      label: localizeSidebarLabel(
+        `/globals/${g.slug}`,
+        g.label ?? g.slug,
+        locale,
+      ),
+    })),
+    ...(canSys('users')
+      ? [{ key: '/users', icon: <TeamOutlined />, label: t.users }]
+      : []),
+  ];
+
+  const developerItems: ItemType[] = isDeveloperMode
+    ? [
+        ...(canSys('content_types')
           ? [
               {
-                key: '/media',
-                icon: <PictureOutlined />,
-                label: 'Media Library',
+                key: '/content-types',
+                icon: <DatabaseOutlined />,
+                label: t.contentTypes,
               },
             ]
-          : []),
-        ...(canSys('users')
-          ? [{ key: '/users', icon: <TeamOutlined />, label: 'Users' }]
           : []),
         ...(canSys('roles')
           ? [
               {
                 key: '/roles',
                 icon: <SafetyCertificateOutlined />,
-                label: 'Roles & Permissions',
+                label: t.roles,
               },
             ]
-          : []),
-        ...(canSys('menus')
-          ? [{ key: '/menus', icon: <MenuOutlined />, label: 'Menus' }]
-          : []),
-        ...(canSys('theme')
-          ? [{ key: '/themes', icon: <SkinOutlined />, label: 'Site Themes' }]
-          : []),
-        ...(canSys('forms')
-          ? [{ key: '/forms', icon: <FormOutlined />, label: 'Forms' }]
           : []),
         ...(canSys('redirects')
           ? [
               {
                 key: '/redirects',
                 icon: <SwapOutlined />,
-                label: 'Redirects',
-              },
-            ]
-          : []),
-        ...(canSys('content_types')
-          ? [
-              {
-                key: '/content-types',
-                icon: <DatabaseOutlined />,
-                label: 'Content Types',
+                label: t.redirects,
               },
             ]
           : []),
@@ -363,7 +340,7 @@ export function AdminShell({
               {
                 key: '/system',
                 icon: <CloudServerOutlined />,
-                label: 'System & Backup',
+                label: t.systemBackup,
               },
             ]
           : []),
@@ -372,17 +349,17 @@ export function AdminShell({
               {
                 key: '/activity',
                 icon: <HistoryOutlined />,
-                label: 'Activity Log',
+                label: t.activityLog,
               },
             ]
           : []),
         ...(canSys('api_keys')
           ? [
-              { key: '/api-keys', icon: <KeyOutlined />, label: 'API Keys' },
+              { key: '/api-keys', icon: <KeyOutlined />, label: t.apiKeys },
               {
                 key: '/api-docs',
                 icon: <ApiOutlined />,
-                label: 'API Explorer',
+                label: t.apiExplorer,
               },
             ]
           : []),
@@ -391,20 +368,75 @@ export function AdminShell({
               {
                 key: '/webhooks',
                 icon: <ThunderboltOutlined />,
-                label: 'Webhooks',
+                label: t.webhooks,
               },
             ]
           : []),
         ...(canSys('email')
-          ? [{ key: '/email', icon: <MailOutlined />, label: 'Email / SMTP' }]
+          ? [{ key: '/email', icon: <MailOutlined />, label: t.emailSmtp }]
           : []),
-      ],
+      ]
+    : [];
+
+  const fallbackMenuItems: ItemType[] = [
+    {
+      key: '/',
+      icon: <DashboardOutlined />,
+      label: t.dashboard,
     },
+    ...(userCollections.length > 0
+      ? [
+          {
+            type: 'group' as const,
+            label: t.contentGroup,
+            children: userCollections.map((col) => ({
+              key: `/collections/${col.slug}`,
+              icon: <FileTextOutlined />,
+              label: localizeSidebarLabel(
+                `/collections/${col.slug}`,
+                col.pluralLabel ?? col.label ?? col.slug,
+                locale,
+              ),
+            })),
+          },
+        ]
+      : []),
+    ...(designMediaItems.length > 0
+      ? [
+          {
+            type: 'group' as const,
+            label: t.designMediaGroup,
+            children: designMediaItems,
+          },
+        ]
+      : []),
+    ...(settingsTeamItems.length > 0
+      ? [
+          {
+            type: 'group' as const,
+            label: t.settingsTeamGroup,
+            children: settingsTeamItems,
+          },
+        ]
+      : []),
+    ...(developerItems.length > 0
+      ? [
+          {
+            type: 'group' as const,
+            label: t.developerGroup,
+            children: developerItems,
+          },
+        ]
+      : []),
   ];
 
   const menuItems =
     adminMenu && adminMenu.items.length > 0
-      ? convertMenuNodes(adminMenu.items)
+      ? convertMenuNodes(
+          filterMenuNodesForMode(adminMenu.items, studioMode),
+          locale,
+          studioMode,
+        )
       : fallbackMenuItems;
 
   const handleMenuClick = (key: string) => {
@@ -443,15 +475,31 @@ export function AdminShell({
           className="border-inline-end-none bg-transparent"
         />
       </div>
+      <div className="shrink-0 border-t border-border px-4 py-3">
+        <Tooltip title={t.developerModeHint} placement="right">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-xs font-medium text-foreground/75">
+              <CodeOutlined />
+              <span>{isDeveloperMode ? t.developerMode : t.simpleMode}</span>
+            </span>
+            <Switch
+              size="small"
+              aria-label={t.developerMode}
+              checked={isDeveloperMode}
+              onChange={(checked) =>
+                setStudioMode(checked ? 'developer' : 'simple')
+              }
+            />
+          </div>
+        </Tooltip>
+      </div>
     </div>
   );
 
   return (
     <Layout className="min-h-screen bg-canvas">
       <Layout.Sider
-        width={248}
-        breakpoint="lg"
-        collapsedWidth={0}
+        width={260}
         trigger={null}
         style={{
           position: 'sticky',
@@ -459,6 +507,8 @@ export function AdminShell({
           height: '100dvh',
           alignSelf: 'flex-start',
           overflow: 'hidden',
+          minWidth: 260,
+          flexShrink: 0,
         }}
         className="rvcms-admin-sider hidden shrink-0 border-r border-border lg:block"
       >
@@ -484,7 +534,7 @@ export function AdminShell({
         {sidebarContent}
       </Drawer>
 
-      <Layout className="bg-canvas">
+      <Layout className="min-w-0 bg-canvas">
         <Layout.Header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Button
@@ -499,26 +549,50 @@ export function AdminShell({
               className="flex h-8 items-center gap-2 rounded-lg border border-border bg-canvas/70 px-2.5 text-xs text-foreground/60 transition-colors hover:border-primary hover:text-foreground"
             >
               <SearchOutlined />
-              <span className="hidden sm:inline">Quick jump...</span>
+              <span className="hidden sm:inline">{t.quickJump}</span>
               <kbd className="hidden rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground/50 sm:inline">
                 ⌘K
               </kbd>
             </button>
-            <span className="hidden text-xs font-mono uppercase tracking-wider text-foreground/50 md:inline">
-              {schema.db.dialect} · {schema.storage?.provider ?? 'no-storage'}
-            </span>
+            {isDeveloperMode && (
+              <span className="hidden text-xs font-mono uppercase tracking-wider text-foreground/50 md:inline">
+                {schema.db.dialect} · {schema.storage?.provider ?? 'no-storage'}
+              </span>
+            )}
           </div>
 
-          <Space size={12}>
+          <Space size={8}>
+            <Tooltip title={t.viewSite}>
+              <Button
+                size="small"
+                icon={<ExportOutlined />}
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="hidden xl:inline">{t.viewSite}</span>
+              </Button>
+            </Tooltip>
+
+            <Segmented
+              size="small"
+              value={locale}
+              onChange={(val) => setLocale(val === 'id' ? 'id' : 'en')}
+              options={[
+                { label: 'ID', value: 'id' },
+                { label: 'EN', value: 'en' },
+              ]}
+            />
+
             {allowUserSwitch && canSys('theme') && (
               <>
-                <Tooltip title="Customize Admin Appearance">
+                <Tooltip title={t.appearanceTooltip}>
                   <Button
                     size="small"
                     icon={<BgColorsOutlined />}
                     onClick={() => setAppearanceModalOpen(true)}
                   >
-                    <span className="hidden md:inline">Appearance</span>
+                    <span className="hidden md:inline">{t.appearance}</span>
                   </Button>
                 </Tooltip>
                 <Select
@@ -573,20 +647,20 @@ export function AdminShell({
                   {
                     key: 'security-sessions',
                     icon: <SafetyCertificateOutlined />,
-                    label: 'Security & Sessions',
+                    label: t.securitySessions,
                     onClick: () => setSecurityModalOpen(true),
                   },
                   {
                     key: 'change-password',
                     icon: <LockOutlined />,
-                    label: 'Change Password',
+                    label: t.changePassword,
                     onClick: () => setPasswordModalOpen(true),
                   },
                   {
                     key: 'logout',
                     danger: true,
                     icon: <LogoutOutlined />,
-                    label: 'Sign Out',
+                    label: t.signOut,
                     onClick: onLogout,
                   },
                 ],

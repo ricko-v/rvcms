@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.js';
+import { loadDotEnvFiles } from '../src/loader.js';
 
 const tempDirs: string[] = [];
 
@@ -183,5 +184,39 @@ export function buildConfig() {
     logs.length = 0;
     expect(await runCli(['seed', '--config', cfgPath], io)).toBe(0);
     expect(logs.join('\n')).toContain('3 role(s), 0 new menu(s), 0 sample doc(s)');
+  });
+
+  it('auto-loads .env.local over .env without overriding existing shell env vars', async () => {
+    const dir = await mkdtemp(join(process.cwd(), '.tmp-cli-env-'));
+    tempDirs.push(dir);
+
+    await writeFile(
+      join(dir, '.env'),
+      [
+        '# comment',
+        'RVCMS_TEST_BASE=from-env',
+        'RVCMS_TEST_SHARED=from-env # inline comment',
+        'export RVCMS_TEST_QUOTED="hello\\nworld"',
+        'RVCMS_TEST_SINGLE=\'keep # hash\'',
+      ].join('\n'),
+      'utf8',
+    );
+    await writeFile(
+      join(dir, '.env.local'),
+      [
+        'RVCMS_TEST_SHARED=from-env-local',
+        'RVCMS_TEST_SHELL=should-not-override',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const targetEnv: NodeJS.ProcessEnv = { RVCMS_TEST_SHELL: 'from-shell' };
+    const loaded = loadDotEnvFiles(dir, targetEnv);
+    expect(loaded).toHaveLength(2);
+    expect(targetEnv.RVCMS_TEST_BASE).toBe('from-env');
+    expect(targetEnv.RVCMS_TEST_SHARED).toBe('from-env-local');
+    expect(targetEnv.RVCMS_TEST_QUOTED).toBe('hello\nworld');
+    expect(targetEnv.RVCMS_TEST_SINGLE).toBe('keep # hash');
+    expect(targetEnv.RVCMS_TEST_SHELL).toBe('from-shell');
   });
 });

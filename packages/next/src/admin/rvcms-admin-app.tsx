@@ -5,6 +5,7 @@ import { App, Result, Spin } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminShell } from './components/admin-shell.js';
 import type { CustomFieldRegistry } from './components/field-renderer.js';
+import { AdminUiPrefsProvider } from './lib/admin-ui-prefs.js';
 import {
   RVCMSApiClient,
   type AdminSchemaResponse,
@@ -439,21 +440,23 @@ export function RVCMSAdminApp({
           />
         </div>
       ) : (
-        <AdminAppInner
-          api={api}
-          basePath={basePath}
-          schema={schema}
-          needsSetup={needsSetup}
-          user={user}
-          permissions={permissions}
-          customFields={customFields}
-          onAuthChange={(nextUser, nextPerms) => {
-            setUser(nextUser);
-            setPermissions(nextPerms);
-          }}
-          onSetupComplete={() => setNeedsSetup(false)}
-          onRefreshSchema={refreshSchema}
-        />
+        <AdminUiPrefsProvider>
+          <AdminAppInner
+            api={api}
+            basePath={basePath}
+            schema={schema}
+            needsSetup={needsSetup}
+            user={user}
+            permissions={permissions}
+            customFields={customFields}
+            onAuthChange={(nextUser, nextPerms) => {
+              setUser(nextUser);
+              setPermissions(nextPerms);
+            }}
+            onSetupComplete={() => setNeedsSetup(false)}
+            onRefreshSchema={refreshSchema}
+          />
+        </AdminUiPrefsProvider>
       )}
     </RVCMSThemeProvider>
   );

@@ -2,6 +2,21 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.5.0] - 2027-01-02
+
+### Added
+- **Simple Mode vs Developer Mode, `ID / EN` Localization & Quick Start Checklist (`@rvcms/next@0.5.0`)**: Added `AdminUiPrefsProvider` / `useAdminUiPrefs()` defaulting to non-technical `simple` mode (hiding 9 developer routes behind a pinned **Developer Mode** switch), SSR-safe `localStorage` persistence, a wider non-collapsing desktop sidebar (`260px`) with proper `Design & Media` / `Tampilan & Media` group labeling, an `ID / EN` Admin UI language switcher covering the Admin Shell, Dashboard (including analytics sub-labels), **Collection List** (with friendly localized column headers), **Media Library**, **Site Themes** (fixing a hook-order issue), **Document Editor**, and **Menus**, plus a dismissible 4-step live-progress Quick Start Checklist on the Dashboard.
+- **Public `Main Navbar` Wiring & Simplified Menu Manager (`@rvcms/core@0.5.0`, `@rvcms/next@0.5.0`, `create-rvcms@0.5.0`)**: Added `resolveSiteNavLinks()` (`@rvcms/next/themes`) and `openInNewTab` support on `<RVCMSThemeShell />`, wired `Main Navbar` (`location: 'frontend'`) across all 4 `create-rvcms` `landing` pages (`page.tsx`, `[slug]/page.tsx`, `posts/page.tsx`, `posts/[slug]/page.tsx`), removed the confusing `/admin` link from default seeded `Main Navbar` items (now `Home` & `Posts`), and hid admin-only options (`Global`, `System Page`, `Admin Sidebar`) from public menu editing in Simple Mode with a Quick Page Picker.
+- **1-Click Business Starters ("Zero Blank Screen", `@rvcms/next@0.5.0`)**: Added a controlled Starter Wizard Modal with 4 bilingual (`ID`/`EN`) presets (`company-profile`, `saas-product`, `cafe-fnb`, `portfolio-agency`) that safely creates a separate Draft when a `home` page already exists (unless overwrite is explicitly checked), using root-relative header CTA anchors (`/#...`) so navigation works cleanly from `/posts`.
+- **Business Essentials & Auto-Compress Large Photos (`@rvcms/next@0.5.0`, `create-rvcms@0.5.0`)**: Added Logo/Favicon dynamic `generateMetadata()`, Floating WhatsApp CTA (`sanitizeWhatsAppNumber` normalizing `08...` → `628...`), Footer Social Links (`sanitizeSocialLinks`), and optional GA4 / Meta Pixel `next/script` integration (`sanitizeGaMeasurementId`, `sanitizeMetaPixelId`) to `<RVCMSThemeShell />` and `create-rvcms` `site_settings`. Added `Auto-optimize > 1.5 MB` (default on) browser WebP auto-compression (`max 1600px`) inside Media Library and expanded `MediaUrlFieldInput` auto-detection to cover `faviconUrl`.
+- **Auto SEO & Themed `/posts` Archive (`create-rvcms@0.5.0`)**: Generated `src/app/sitemap.ts` (`generateRVCMSSitemap`), `src/app/robots.ts` (`generateRVCMSRobots`), `NEXT_PUBLIC_SITE_URL=http://localhost:3000` in `.env.example`, and a themed `src/app/posts/page.tsx` blog index inside `<RVCMSThemeShell />` for the `landing` starter.
+- **SaaS Multi-Tenant Routing & Quota Guardrails (`@rvcms/core@0.5.0`, `@rvcms/next@0.5.0`)**: Enabled request-aware factories in `createRVCMSRouteHandlers((request: Request) => Promise<RVCMS> | RVCMS)`, added media storage quotas (`media: { maxTotalBytes, maxFileSize, checkQuota }`, `cms.media.getStorageUsage()`, returning `413 STORAGE_QUOTA_EXCEEDED` on `upload()`, `requestPresignedUpload()`, and `confirmPresignedUpload()`), and added `checkQuota` (`429 TOO_MANY_REQUESTS`) and `onUsage` metering hooks across all 7 mutating AI endpoints in `aiAssistantPlugin`.
+- **CLI `.env.local` & `.env` Auto-Loader (`@rvcms/cli@0.2.0`)**: Added zero-dependency `loadDotEnvFiles()` with standard precedence (`shell env > .env.local > .env`) so `rvcms db:sync`, `schema:check`, `generate:types`, and `seed` automatically read project env vars.
+
+### Security
+- **Sanitized Business Embeds & Analytics IDs (`@rvcms/next@0.5.0`)**: Enforced strict validation on WhatsApp numbers, social links (`@handle`, `mailto:`, safe `http(s)` URLs), GA4 Measurement IDs (`/^G-[A-Z0-9]{6,16}$/`), and Meta Pixel IDs (`/^\d{8,20}$/`), rendering analytics exclusively via Next.js `next/script` rather than raw React `<script>` tags.
+- **Multi-Tenant & Quota Enforcement (`@rvcms/core@0.5.0`)**: Enforced server-side storage quotas across both server-proxied and presigned upload flows, and per-request AI quota checks prior to invoking upstream providers.
+
 ## [0.4.1] - 2027-01-01
 
 ### Added

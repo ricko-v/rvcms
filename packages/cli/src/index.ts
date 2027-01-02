@@ -18,6 +18,7 @@ export {
   type SeedCommandResult,
 } from './commands.js';
 export {
+  loadDotEnvFiles,
   loadRVCMSConfig,
   resolveConfigPath,
 } from './loader.js';

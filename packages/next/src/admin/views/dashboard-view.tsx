@@ -3,15 +3,18 @@
 import {
   ArrowRightOutlined,
   BarChartOutlined,
+  CheckCircleFilled,
   ClockCircleOutlined,
   CloudOutlined,
   DatabaseOutlined,
+  ExportOutlined,
   FileTextOutlined,
   HistoryOutlined,
   MailOutlined,
   PictureOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RocketOutlined,
   SendOutlined,
   SkinOutlined,
 } from '@ant-design/icons';
@@ -25,6 +28,7 @@ import {
   Button,
   Card,
   Empty,
+  Progress,
   Segmented,
   Space,
   Statistic,
@@ -33,7 +37,13 @@ import {
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import { StarterWizardModal } from '../components/starter-wizard-modal.js';
+import {
+  localizeCollectionLabel,
+  useAdminUiPrefs,
+} from '../lib/admin-ui-prefs.js';
 import type { AdminSchemaResponse, RVCMSApiClient } from '../lib/api-client.js';
+import { findBlocksField } from '../lib/starter-presets.js';
 import { useRVCMSTheme } from '../theme/theme-provider.js';
 
 export interface DashboardViewProps {
@@ -105,6 +115,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const { message } = App.useApp();
   const { preset } = useRVCMSTheme();
+  const { isDeveloperMode, locale, t } = useAdminUiPrefs();
   const [colStats, setColStats] = useState<Record<string, CollectionStats>>({});
   const [mediaStats, setMediaStats] = useState<{ count: number; bytes: number }>({
     count: 0,
@@ -116,6 +127,39 @@ export function DashboardView({
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [publishingDue, setPublishingDue] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [siteIdentityReady, setSiteIdentityReady] = useState(false);
+  const [siteThemeCustomized, setSiteThemeCustomized] = useState(false);
+  const [starterOpen, setStarterOpen] = useState(false);
+  const [existingHomePageId, setExistingHomePageId] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      setOnboardingDismissed(
+        localStorage.getItem('rvcms-onboarding-dismissed') === '1',
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setGuideDismissed = (dismissed: boolean) => {
+    setOnboardingDismissed(dismissed);
+    if (typeof window !== 'undefined') {
+      try {
+        if (dismissed) {
+          localStorage.setItem('rvcms-onboarding-dismissed', '1');
+        } else {
+          localStorage.removeItem('rvcms-onboarding-dismissed');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
 
   const visibleCollections = schema.collections.filter(
     (c) =>
@@ -224,7 +268,48 @@ export function DashboardView({
         .then((res) => setAnalytics(res))
         .catch(() => setAnalytics(null));
 
-      await Promise.all([mediaPromise, activityPromise, analyticsPromise]);
+      const identityGlobal = schema.globals.find((g) => g.slug === 'site_settings') ?? schema.globals[0];
+      const identityPromise = identityGlobal
+        ? api
+            .getGlobal(identityGlobal.slug)
+            .then((data) => {
+              const name = String(data.siteName ?? data.title ?? '').trim();
+              setSiteIdentityReady(Boolean(name));
+            })
+            .catch(() => setSiteIdentityReady(false))
+        : Promise.resolve();
+
+      const themePromise = api
+        .getSiteThemes()
+        .then((res) => {
+          const hasCustom = Object.values(res.customizationsByTheme ?? {}).some(
+            (c) => c && Object.keys(c).length > 0,
+          );
+          setSiteThemeCustomized(
+            hasCustom || res.activeThemeId !== 'editorial-paper',
+          );
+        })
+        .catch(() => setSiteThemeCustomized(false));
+
+      const pagesCol = schema.collections.find((c) => c.slug === 'pages');
+      const homePromise = pagesCol
+        ? api
+            .listDocs(pagesCol.slug, {
+              limit: 1,
+              where: { slug: { equals: 'home' } },
+            })
+            .then((res) => setExistingHomePageId(res.docs[0]?.id ?? null))
+            .catch(() => setExistingHomePageId(null))
+        : Promise.resolve();
+
+      await Promise.all([
+        mediaPromise,
+        activityPromise,
+        analyticsPromise,
+        identityPromise,
+        themePromise,
+        homePromise,
+      ]);
     } finally {
       setLoading(false);
     }
@@ -262,25 +347,108 @@ export function DashboardView({
     (c) => permissions?.collections[c.slug]?.create !== false,
   );
 
+  const primaryPageCol =
+    visibleCollections.find((c) => c.slug === 'pages') ??
+    creatableCollections[0] ??
+    visibleCollections[0];
+  const primaryPageStat = primaryPageCol ? colStats[primaryPageCol.slug] : undefined;
+  const hasPublishedPage = Boolean(
+    primaryPageCol?.drafts
+      ? (primaryPageStat?.published ?? 0) > 0
+      : (primaryPageStat?.total ?? 0) > 0,
+  );
+  const pagesCollection = schema.collections.find((c) => c.slug === 'pages');
+  const canUseStarter = Boolean(
+    pagesCollection &&
+      findBlocksField(pagesCollection) &&
+      (permissions?.collections[pagesCollection.slug]?.create ?? true),
+  );
+  const settingsGlobal =
+    schema.globals.find((g) => g.slug === 'site_settings') ?? schema.globals[0];
+
+  const onboardingSteps = [
+    {
+      key: 'identity',
+      done: siteIdentityReady,
+      title: t.step1Title,
+      description: t.step1Desc,
+      cta: t.step1Cta,
+      onClick: () =>
+        onNavigate(settingsGlobal ? `/globals/${settingsGlobal.slug}` : '/themes'),
+    },
+    {
+      key: 'theme',
+      done: siteThemeCustomized,
+      title: t.step2Title,
+      description: t.step2Desc,
+      cta: t.step2Cta,
+      onClick: () => onNavigate('/themes'),
+    },
+    {
+      key: 'page',
+      done: hasPublishedPage,
+      title: t.step3Title,
+      description: t.step3Desc,
+      cta: t.step3Cta,
+      onClick: () => {
+        if (!primaryPageCol) {
+          onNavigate('/');
+          return;
+        }
+        if ((primaryPageStat?.total ?? 0) === 0) {
+          onNavigate(`/collections/${primaryPageCol.slug}/new`);
+        } else {
+          onNavigate(`/collections/${primaryPageCol.slug}`);
+        }
+      },
+    },
+    {
+      key: 'media',
+      done: mediaStats.count > 0,
+      title: t.step4Title,
+      description: t.step4Desc,
+      cta: t.step4Cta,
+      onClick: () => onNavigate('/media'),
+    },
+  ];
+  const completedSteps = onboardingSteps.filter((s) => s.done).length;
+  const progressPct = Math.round((completedSteps / onboardingSteps.length) * 100);
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Typography.Title level={3} className="!mb-1 !tracking-tight">
-            Overview
+            {t.overviewTitle}
           </Typography.Title>
           <Typography.Text type="secondary">
-            Manage content collections, scheduled publishing, and recent workspace activity.
+            {t.overviewSubtitle}
           </Typography.Text>
         </div>
         <Space wrap>
+          {canUseStarter && (
+            <Button
+              icon={<RocketOutlined />}
+              onClick={() => setStarterOpen(true)}
+            >
+              {t.starterButton}
+            </Button>
+          )}
+          {onboardingDismissed && (
+            <Button
+              icon={<RocketOutlined />}
+              onClick={() => setGuideDismissed(false)}
+            >
+              {t.onboardingShowGuide}
+            </Button>
+          )}
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
             onClick={() => void loadDashboard()}
           >
-            Refresh
+            {t.refresh}
           </Button>
           {creatableCollections.slice(0, 2).map((col, idx) => (
             <Button
@@ -289,11 +457,130 @@ export function DashboardView({
               icon={<PlusOutlined />}
               onClick={() => onNavigate(`/collections/${col.slug}/new`)}
             >
-              New {col.label ?? col.slug}
+              {t.newPrefix}{' '}
+              {localizeCollectionLabel(
+                col.slug,
+                col.label ?? col.slug,
+                locale,
+                true,
+              )}
             </Button>
           ))}
         </Space>
       </div>
+
+      {/* Zero Blank Screen Business Starter Banner */}
+      {canUseStarter && !hasPublishedPage && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <RocketOutlined className="text-primary" />
+              <span>{t.starterBannerTitle}</span>
+            </div>
+            <p className="m-0 text-xs text-foreground/70">
+              {t.starterBannerDesc}
+            </p>
+          </div>
+          <Button
+            type="primary"
+            icon={<RocketOutlined />}
+            onClick={() => setStarterOpen(true)}
+          >
+            {t.starterBannerCta}
+          </Button>
+        </div>
+      )}
+
+      {/* 4-Step Non-Technical Quick Start Checklist */}
+      {!onboardingDismissed && (
+        <Card
+          className="border-border"
+          title={
+            <Space size={8}>
+              <RocketOutlined className="text-primary" />
+              <span>{t.onboardingTitle}</span>
+              <Tag
+                color={completedSteps === onboardingSteps.length ? 'success' : 'processing'}
+                className="m-0 font-mono text-[11px]"
+              >
+                {completedSteps}/{onboardingSteps.length} {t.onboardingProgress}
+              </Tag>
+            </Space>
+          }
+          extra={
+            <Space size={8}>
+              <Button
+                size="small"
+                icon={<ExportOutlined />}
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t.openLiveSite}
+              </Button>
+              <Button
+                size="small"
+                type="text"
+                onClick={() => setGuideDismissed(true)}
+              >
+                {t.onboardingDismiss}
+              </Button>
+            </Space>
+          }
+        >
+          <div className="mb-4 flex flex-col gap-2">
+            <Typography.Text type="secondary" className="text-sm">
+              {completedSteps === onboardingSteps.length
+                ? t.onboardingDoneSubtitle
+                : t.onboardingSubtitle}
+            </Typography.Text>
+            <Progress percent={progressPct} showInfo={false} size="small" />
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {onboardingSteps.map((step, idx) => (
+              <div
+                key={step.key}
+                className={`flex flex-col justify-between rounded-xl border p-4 transition-colors ${
+                  step.done
+                    ? 'border-emerald-500/35 bg-emerald-500/5'
+                    : 'border-border bg-canvas/50'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground/50">
+                      0{idx + 1}
+                    </span>
+                    {step.done ? (
+                      <Tag
+                        color="success"
+                        icon={<CheckCircleFilled />}
+                        className="m-0 text-[10px]"
+                      >
+                        {t.stepDone}
+                      </Tag>
+                    ) : null}
+                  </div>
+                  <div className="mt-2 text-sm font-semibold text-foreground">
+                    {step.title}
+                  </div>
+                  <p className="mt-1 mb-0 text-xs text-foreground/65">
+                    {step.description}
+                  </p>
+                </div>
+                <Button
+                  size="small"
+                  type={step.done ? 'default' : 'primary'}
+                  className="mt-4 self-start"
+                  onClick={step.onClick}
+                >
+                  {step.cta} →
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -307,17 +594,22 @@ export function DashboardView({
               className="border-border"
             >
               <Statistic
-                title={col.pluralLabel ?? col.label ?? col.slug}
+                title={localizeCollectionLabel(
+                  col.slug,
+                  col.pluralLabel ?? col.label ?? col.slug,
+                  locale,
+                  false,
+                )}
                 value={stat?.total ?? 0}
                 prefix={<FileTextOutlined className="text-primary" />}
               />
               {col.drafts && stat && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <Tag color="success" className="m-0 text-[11px]">
-                    {stat.published ?? 0} published
+                    {stat.published ?? 0} {t.published}
                   </Tag>
                   <Tag color="default" className="m-0 text-[11px]">
-                    {stat.draft ?? 0} draft
+                    {stat.draft ?? 0} {t.draft}
                   </Tag>
                 </div>
               )}
@@ -331,12 +623,12 @@ export function DashboardView({
           className="border-border"
         >
           <Statistic
-            title="Media Library"
+            title={t.mediaLibrary}
             value={mediaStats.count}
             prefix={<PictureOutlined className="text-primary" />}
           />
           <div className="mt-3 font-mono text-[11px] text-foreground/55">
-            {formatBytes(mediaStats.bytes)} stored
+            {formatBytes(mediaStats.bytes)} {t.stored}
           </div>
         </Card>
       </div>
@@ -348,8 +640,8 @@ export function DashboardView({
           title={
             <Space size={8}>
               <BarChartOutlined className="text-primary" />
-              <span>Privacy-First Site Analytics</span>
-              <Tag className="m-0 font-mono text-[10px]">Cookieless</Tag>
+              <span>{t.analyticsTitle}</span>
+              <Tag className="m-0 font-mono text-[10px]">{t.cookieless}</Tag>
             </Space>
           }
           extra={
@@ -370,7 +662,7 @@ export function DashboardView({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg border border-border/70 bg-canvas/50 p-3">
                 <div className="text-[11px] uppercase tracking-wider text-foreground/55">
-                  Pageviews
+                  {t.pageviews}
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
                   {analytics.totalPageviews.toLocaleString()}
@@ -378,7 +670,7 @@ export function DashboardView({
               </div>
               <div className="rounded-lg border border-border/70 bg-canvas/50 p-3">
                 <div className="text-[11px] uppercase tracking-wider text-foreground/55">
-                  Form Submits
+                  {t.formSubmits}
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -391,7 +683,7 @@ export function DashboardView({
               </div>
               <div className="rounded-lg border border-border/70 bg-canvas/50 p-3">
                 <div className="text-[11px] uppercase tracking-wider text-foreground/55">
-                  Active Pages
+                  {t.activePages}
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
                   {analytics.uniquePaths}
@@ -399,7 +691,7 @@ export function DashboardView({
               </div>
               <div className="rounded-lg border border-border/70 bg-canvas/50 p-3">
                 <div className="text-[11px] uppercase tracking-wider text-foreground/55">
-                  Top Locale
+                  {t.topLocale}
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold uppercase text-primary">
                   {analytics.locales[0]?.locale ?? '—'}
@@ -416,8 +708,12 @@ export function DashboardView({
               return (
                 <div>
                   <div className="mb-2 flex items-center justify-between text-[11px] text-foreground/55">
-                    <span>Daily pageviews (last {analytics.days} days)</span>
-                    <span className="font-mono">Peak: {maxViews}/day</span>
+                    <span>
+                      {t.dailyPageviews} ({analytics.days}d)
+                    </span>
+                    <span className="font-mono">
+                      {t.peakPerDay}: {maxViews}/d
+                    </span>
                   </div>
                   <div className="flex h-36 items-end gap-1 rounded-xl border border-border/70 bg-canvas/40 px-3 pb-2 pt-4">
                     {analytics.daily.map((point) => {
@@ -461,10 +757,10 @@ export function DashboardView({
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               <div>
                 <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-foreground/60">
-                  Top Pages
+                  {t.topPages}
                 </div>
                 {analytics.topPages.length === 0 ? (
-                  <div className="text-xs text-foreground/45">No visits yet</div>
+                  <div className="text-xs text-foreground/45">{t.noVisitsYet}</div>
                 ) : (
                   <div className="space-y-2">
                     {analytics.topPages.slice(0, 5).map((item) => {
@@ -498,10 +794,10 @@ export function DashboardView({
 
               <div>
                 <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-foreground/60">
-                  Top Referrers
+                  {t.topReferrers}
                 </div>
                 {analytics.topReferrers.length === 0 ? (
-                  <div className="text-xs text-foreground/45">No referrers yet</div>
+                  <div className="text-xs text-foreground/45">{t.noReferrersYet}</div>
                 ) : (
                   <div className="space-y-1.5">
                     {analytics.topReferrers.slice(0, 5).map((item) => (
@@ -524,7 +820,7 @@ export function DashboardView({
               <div className="space-y-4">
                 <div>
                   <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-foreground/60">
-                    Locales
+                    {t.locales}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {analytics.locales.length === 0 ? (
@@ -540,7 +836,7 @@ export function DashboardView({
                 </div>
                 <div>
                   <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-foreground/60">
-                    Devices
+                    {t.devices}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {analytics.devices.length === 0 ? (
@@ -567,7 +863,7 @@ export function DashboardView({
           title={
             <Space size={8}>
               <ClockCircleOutlined className="text-primary" />
-              <span>Drafts &amp; Scheduled Queue</span>
+              <span>{t.draftsQueueTitle}</span>
             </Space>
           }
           extra={
@@ -579,7 +875,7 @@ export function DashboardView({
                 loading={publishingDue}
                 onClick={() => void handlePublishDue()}
               >
-                Publish Due ({dueCount})
+                {t.publishDue} ({dueCount})
               </Button>
             ) : null
           }
@@ -587,7 +883,7 @@ export function DashboardView({
           {draftsQueue.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="All caught up — no pending drafts or scheduled items."
+              description={t.noDrafts}
             />
           ) : (
             <div className="divide-y divide-border/70">
@@ -622,12 +918,13 @@ export function DashboardView({
                             color={isDue ? 'warning' : 'processing'}
                             className="m-0 text-[10px]"
                           >
-                            {isDue ? 'Due now: ' : 'Scheduled: '}
+                            {isDue ? `${t.dueNowPrefix}: ` : `${t.scheduledPrefix}: `}
                             {new Date(item.scheduledPublishAt).toLocaleString()}
                           </Tag>
                         ) : (
                           <span>
-                            Updated {new Date(item.updatedAt).toLocaleString()}
+                            {t.updatedPrefix}{' '}
+                            {new Date(item.updatedAt).toLocaleString()}
                           </span>
                         )}
                       </div>
@@ -642,7 +939,7 @@ export function DashboardView({
                         )
                       }
                     >
-                      Edit
+                      {t.edit}
                     </Button>
                   </div>
                 );
@@ -657,7 +954,7 @@ export function DashboardView({
             title={
               <Space size={8}>
                 <HistoryOutlined className="text-primary" />
-                <span>Recent Activity</span>
+                <span>{t.recentActivityTitle}</span>
               </Space>
             }
             extra={
@@ -666,14 +963,14 @@ export function DashboardView({
                 onClick={() => onNavigate('/activity')}
                 className="text-xs font-medium text-primary hover:underline"
               >
-                View all →
+                {t.viewAll}
               </button>
             }
           >
             {recentActivity.length === 0 ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="No activity recorded yet."
+                description={t.noActivity}
               />
             ) : (
               <div className="divide-y divide-border/70">
@@ -737,7 +1034,8 @@ export function DashboardView({
         )}
       </div>
 
-      {/* Infrastructure Strip */}
+      {/* Infrastructure Strip (Developer Mode only) */}
+      {isDeveloperMode && (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card className="border-border">
           <div className="flex items-start gap-3">
@@ -841,6 +1139,23 @@ export function DashboardView({
           </div>
         </Card>
       </div>
+      )}
+
+      {canUseStarter && (
+        <StarterWizardModal
+          open={starterOpen}
+          onClose={() => setStarterOpen(false)}
+          api={api}
+          schema={schema}
+          permissions={permissions}
+          hasExistingHomePage={Boolean(existingHomePageId)}
+          existingHomePageId={existingHomePageId}
+          onApplied={({ pageId, collectionSlug }) => {
+            void loadDashboard();
+            onNavigate(`/collections/${collectionSlug}/${pageId}`);
+          }}
+        />
+      )}
     </div>
   );
 }

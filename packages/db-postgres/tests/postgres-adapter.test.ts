@@ -348,7 +348,7 @@ describe('PostgresDatabaseAdapter specific behavior', () => {
       location: 'frontend',
       req: { user: null },
     });
-    expect(feMenus[0]?.items.map((i) => i.label)).toEqual(['Home']);
+    expect(feMenus[0]?.items.map((i) => i.label)).toEqual(['Home', 'Posts']);
 
     await cms.close();
   });

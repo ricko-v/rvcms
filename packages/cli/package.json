@@ -1,6 +1,6 @@
 {
   "name": "@rvcms/cli",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Command-line interface for rvcms: project scaffolding, schema validation, TypeScript codegen, database sync, and seeding.",
   "license": "MIT",
   "author": "ricko-v",

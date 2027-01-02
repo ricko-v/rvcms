@@ -56,6 +56,7 @@ import {
   FieldRenderer,
   type CustomFieldRegistry,
 } from '../components/field-renderer.js';
+import { useAdminUiPrefs } from '../lib/admin-ui-prefs.js';
 import { ApiRequestError, type RVCMSApiClient } from '../lib/api-client.js';
 import { slugify } from '../lib/slugify.js';
 
@@ -131,6 +132,7 @@ export function DocumentEditorView({
   onNavigate,
 }: DocumentEditorViewProps) {
   const { message, modal } = App.useApp();
+  const { t } = useAdminUiPrefs();
   const isNew = !docId;
   const canCreate = permissions?.create ?? true;
   const canEdit = isNew
@@ -1143,28 +1145,28 @@ export function DocumentEditorView({
   if (blocksFieldDef && blocksFieldDef.type === 'blocks') {
     aiMenuItems.push({
       key: 'blocks',
-      label: 'Build Page Sections...',
+      label: t.editorAiBuildSections,
       onClick: openAiBlocksBuilder,
     });
   }
   if (richTextFieldDef) {
     aiMenuItems.push({
       key: 'writer',
-      label: 'Write / Improve Content...',
+      label: t.editorAiWriteContent,
       onClick: openAiWriter,
     });
   }
   if (hasMetaTitleField || hasMetaDescField) {
     aiMenuItems.push({
       key: 'seo',
-      label: 'Generate SEO Meta',
+      label: t.editorAiGenerateSeo,
       onClick: () => void handleAiGenerateSeo(),
     });
   }
   if (excerptFieldDef && contentFieldDef) {
     aiMenuItems.push({
       key: 'summarize',
-      label: 'Summarize Excerpt',
+      label: t.editorAiSummarize,
       onClick: () => void handleAiSummarize(),
     });
   }
@@ -1203,7 +1205,7 @@ export function DocumentEditorView({
         (rawTitleVal as Record<string, unknown>)[defaultLocale])
       : rawTitleVal;
   const heading = isNew
-    ? `New ${collection.label ?? collection.slug}`
+    ? `${t.newPrefix} ${collection.label ?? collection.slug}`
     : String(resolvedTitleVal ?? docId);
 
   return (
@@ -1212,7 +1214,7 @@ export function DocumentEditorView({
       <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-canvas/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Button icon={<ArrowLeftOutlined />} onClick={handleBack}>
-            Back
+            {t.editorBack}
           </Button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -1221,15 +1223,15 @@ export function DocumentEditorView({
               </Typography.Title>
               {collection.drafts && (
                 meta.status === 'published' ? (
-                  <Tag color="success">Published</Tag>
+                  <Tag color="success">{t.editorPublished}</Tag>
                 ) : scheduledPublishAt ? (
-                  <Tag color="processing">Scheduled</Tag>
+                  <Tag color="processing">{t.editorScheduled}</Tag>
                 ) : (
-                  <Tag color="default">Draft</Tag>
+                  <Tag color="default">{t.editorDraft}</Tag>
                 )
               )}
-              {dirty && <Tag color="warning">Unsaved</Tag>}
-              {!canEdit && <Tag>Read-only</Tag>}
+              {dirty && <Tag color="warning">{t.editorUnsaved}</Tag>}
+              {!canEdit && <Tag>{t.editorReadOnly}</Tag>}
             </div>
           </div>
         </div>
@@ -1253,7 +1255,7 @@ export function DocumentEditorView({
                   icon={<CopyOutlined />}
                   onClick={handleCopyFromDefaultLocale}
                 >
-                  Copy from {defaultLocale.toUpperCase()}
+                  {t.editorCopyFrom} {defaultLocale.toUpperCase()}
                 </Button>
               )}
             </Space>
@@ -1265,7 +1267,7 @@ export function DocumentEditorView({
               disabled={Boolean(aiBusy)}
             >
               <Button icon={<RobotOutlined />} loading={Boolean(aiBusy)}>
-                AI Assist
+                {t.editorAiAssist}
               </Button>
             </Dropdown>
           )}
@@ -1274,7 +1276,7 @@ export function DocumentEditorView({
               icon={<HistoryOutlined />}
               onClick={() => void openHistory()}
             >
-              History
+              {t.editorHistory}
             </Button>
           )}
           {!isNew && canCreate && (
@@ -1283,7 +1285,7 @@ export function DocumentEditorView({
               loading={duplicating}
               onClick={() => void handleDuplicate()}
             >
-              Duplicate
+              {t.editorDuplicate}
             </Button>
           )}
           {previewUrl && (
@@ -1293,7 +1295,7 @@ export function DocumentEditorView({
                 icon={<SplitCellsOutlined />}
                 onClick={() => setSplitPreview((prev) => !prev)}
               >
-                {splitPreview ? 'Hide Preview' : 'Split Preview'}
+                {splitPreview ? t.editorHidePreview : t.editorSplitPreview}
               </Button>
               <Button
                 icon={<EyeOutlined />}
@@ -1301,7 +1303,7 @@ export function DocumentEditorView({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {isPublished ? 'View' : 'Preview Draft'}
+                {isPublished ? t.editorView : t.editorPreviewDraft}
               </Button>
             </>
           )}
@@ -1312,12 +1314,12 @@ export function DocumentEditorView({
                   ? 'Move this document to Trash?'
                   : 'Delete this document?'
               }
-              okText={collection.softDelete ? 'Move to Trash' : 'Delete'}
+              okText={collection.softDelete ? t.editorMoveToTrash : t.editorDelete}
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleDelete()}
             >
               <Button danger icon={<DeleteOutlined />}>
-                Delete
+                {t.editorDelete}
               </Button>
             </Popconfirm>
           )}
@@ -1329,7 +1331,7 @@ export function DocumentEditorView({
                   loading={saving}
                   onClick={() => void handleSave('draft')}
                 >
-                  Save Draft
+                  {t.editorSaveDraft}
                 </Button>
                 <Button
                   type="primary"
@@ -1337,7 +1339,7 @@ export function DocumentEditorView({
                   loading={saving}
                   onClick={() => void handleSave('published')}
                 >
-                  Publish
+                  {t.editorPublish}
                 </Button>
               </>
             ) : (
@@ -1347,7 +1349,7 @@ export function DocumentEditorView({
                 loading={saving}
                 onClick={() => void handleSave()}
               >
-                Save
+                {t.editorSave}
               </Button>
             ))}
         </Space>
@@ -1413,10 +1415,10 @@ export function DocumentEditorView({
               title={
                 <Space size={6}>
                   <SplitCellsOutlined className="text-primary" />
-                  <span>Live Preview</span>
+                  <span>{t.editorLivePreview}</span>
                   {visualSyncReady && (
                     <Tag color="success" className="m-0 text-[10px]">
-                      Visual Sync
+                      {t.editorVisualSync}
                     </Tag>
                   )}
                 </Space>
@@ -1430,7 +1432,7 @@ export function DocumentEditorView({
                       icon={<AimOutlined />}
                       onClick={() => setVisualClickToEdit((v) => !v)}
                     >
-                      {visualClickToEdit ? 'Click to Edit' : 'Browse'}
+                      {visualClickToEdit ? t.editorClickToEdit : t.editorBrowse}
                     </Button>
                   </Tooltip>
                   <Segmented
@@ -1492,10 +1494,10 @@ export function DocumentEditorView({
             </Card>
           )}
           {collection.drafts && (
-            <Card title="Publishing" size="small" className="border-border">
+            <Card title={t.editorPublishing} size="small" className="border-border">
               <div className="space-y-2">
                 <label className="block text-xs font-medium opacity-75">
-                  Schedule Publish (optional)
+                  {t.editorScheduleLabel}
                 </label>
                 <Input
                   type="datetime-local"
@@ -1517,7 +1519,7 @@ export function DocumentEditorView({
                 {scheduledPublishAt && (
                   <div className="flex items-center justify-between text-[11px] opacity-70">
                     <span>
-                      Due: {new Date(scheduledPublishAt).toLocaleString()}
+                      {t.editorDue}: {new Date(scheduledPublishAt).toLocaleString()}
                     </span>
                     {canEdit && (
                       <button
@@ -1528,7 +1530,7 @@ export function DocumentEditorView({
                         }}
                         className="text-red-500 hover:underline"
                       >
-                        Clear
+                        {t.editorClear}
                       </button>
                     )}
                   </div>
@@ -1538,7 +1540,7 @@ export function DocumentEditorView({
           )}
 
           {sidebarFields.length > 0 && (
-            <Card title="Properties" size="small" className="border-border">
+            <Card title={t.editorProperties} size="small" className="border-border">
               <div className="space-y-4">
                 {sidebarFields.map((f) => (
                   <FieldRenderer
@@ -1564,7 +1566,7 @@ export function DocumentEditorView({
           )}
 
           {!isNew && (
-            <Card title="Document Info" size="small" className="border-border">
+            <Card title={t.editorDocumentInfo} size="small" className="border-border">
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="opacity-60">ID</span>
@@ -1572,13 +1574,13 @@ export function DocumentEditorView({
                 </div>
                 {meta.createdAt && (
                   <div className="flex justify-between gap-2">
-                    <span className="opacity-60">Created</span>
+                    <span className="opacity-60">{t.editorCreated}</span>
                     <span>{new Date(meta.createdAt).toLocaleString()}</span>
                   </div>
                 )}
                 {meta.updatedAt && (
                   <div className="flex justify-between gap-2">
-                    <span className="opacity-60">Updated</span>
+                    <span className="opacity-60">{t.editorUpdated}</span>
                     <span>{new Date(meta.updatedAt).toLocaleString()}</span>
                   </div>
                 )}
@@ -1599,10 +1601,10 @@ export function DocumentEditorView({
                 title={
                   <Space size={6}>
                     <CommentOutlined className="text-primary" />
-                    <span>Editorial Notes</span>
+                    <span>{t.editorNotes}</span>
                     {openCount > 0 && (
                       <Tag color="blue" className="m-0 text-[10px]">
-                        {openCount} open
+                        {openCount}
                       </Tag>
                     )}
                   </Space>
@@ -1613,8 +1615,8 @@ export function DocumentEditorView({
                     value={commentFilter}
                     onChange={(v) => setCommentFilter(v as 'open' | 'all')}
                     options={[
-                      { label: 'Open', value: 'open' },
-                      { label: 'All', value: 'all' },
+                      { label: t.editorNotesOpen, value: 'open' },
+                      { label: t.editorNotesAll, value: 'all' },
                     ]}
                   />
                 }
@@ -1624,7 +1626,7 @@ export function DocumentEditorView({
                     <Input.TextArea
                       rows={2}
                       size="small"
-                      placeholder="Leave an internal review note..."
+                      placeholder={t.editorNotesPlaceholder}
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
                     />
@@ -1635,13 +1637,13 @@ export function DocumentEditorView({
                       disabled={!newComment.trim()}
                       onClick={() => void handleAddComment()}
                     >
-                      Add Note
+                      {t.editorAddNote}
                     </Button>
                   </div>
 
                   {visibleComments.length === 0 ? (
                     <div className="rounded border border-dashed border-border py-4 text-center text-[11px] opacity-55">
-                      No {commentFilter === 'open' ? 'open ' : ''}notes yet.
+                      {t.editorNoNotes}
                     </div>
                   ) : (
                     <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
@@ -1755,7 +1757,7 @@ export function DocumentEditorView({
                   : 'orange';
             return (
               <Card
-                title="SEO & Social Preview"
+                title={t.editorSeoTitle}
                 size="small"
                 className="border-border"
                 extra={
@@ -1829,7 +1831,7 @@ export function DocumentEditorView({
 
       <Drawer
         open={historyOpen}
-        title="Version History"
+        title={t.editorVersionHistory}
         size="default"
         onClose={() => setHistoryOpen(false)}
       >
@@ -1838,7 +1840,7 @@ export function DocumentEditorView({
             <Spin />
           </div>
         ) : revisions.length === 0 ? (
-          <Empty description="No revisions recorded yet" />
+          <Empty description={t.editorNoRevisions} />
         ) : (
           <div className="space-y-3">
             {revisions.map((rev) => {
@@ -1905,7 +1907,7 @@ export function DocumentEditorView({
                           icon={<UndoOutlined />}
                           loading={restoringRevId === rev.id}
                         >
-                          Restore
+                          {t.editorRestore}
                         </Button>
                       </Popconfirm>
                     )}
@@ -1956,7 +1958,7 @@ export function DocumentEditorView({
       </Drawer>
 
       <Modal
-        title="AI Rich Text Writer"
+        title={t.editorAiWriterTitle}
         open={aiWriterOpen}
         onCancel={() => {
           if (aiBusy !== 'content') setAiWriterOpen(false);
@@ -1977,7 +1979,7 @@ export function DocumentEditorView({
       >
         <div className="space-y-4 pt-2">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium opacity-75">Mode</label>
+            <label className="block text-xs font-medium opacity-75">{t.editorAiMode}</label>
             <Segmented
               block
               value={aiWriterMode}
@@ -1997,7 +1999,7 @@ export function DocumentEditorView({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium opacity-75">
-              Topic / Instructions
+              {t.editorAiTopic}
             </label>
             <Input.TextArea
               rows={3}
@@ -2010,7 +2012,7 @@ export function DocumentEditorView({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium opacity-75">
-                Tone
+                {t.editorAiTone}
               </label>
               <Select
                 className="w-full"
@@ -2027,7 +2029,7 @@ export function DocumentEditorView({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium opacity-75">
-                Length
+                {t.editorAiLength}
               </label>
               <Select
                 className="w-full"
@@ -2044,7 +2046,7 @@ export function DocumentEditorView({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium opacity-75">
-              Apply to Editor
+              {t.editorAiApply}
             </label>
             <Segmented
               value={aiWriterApplyMode}
@@ -2052,8 +2054,8 @@ export function DocumentEditorView({
                 setAiWriterApplyMode(val as 'replace' | 'append')
               }
               options={[
-                { label: 'Replace Existing Content', value: 'replace' },
-                { label: 'Append to End', value: 'append' },
+                { label: t.editorAiReplace, value: 'replace' },
+                { label: t.editorAiAppend, value: 'append' },
               ]}
             />
           </div>
@@ -2062,13 +2064,13 @@ export function DocumentEditorView({
 
       {blocksFieldDef && blocksFieldDef.type === 'blocks' && (
         <Modal
-          title="AI Page Section Builder"
+          title={t.editorAiBlocksTitle}
           open={aiBlocksOpen}
           onCancel={() => {
             if (aiBusy !== 'blocks') setAiBlocksOpen(false);
           }}
           onOk={() => void handleAiGenerateBlocks()}
-          okText="Generate Sections"
+          okText={t.editorAiGenerateSections}
           confirmLoading={aiBusy === 'blocks'}
           width={600}
           destroyOnHidden
@@ -2076,7 +2078,7 @@ export function DocumentEditorView({
           <div className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium opacity-75">
-                Page Brief / Prompt
+                {t.editorAiPageBrief}
               </label>
               <Input.TextArea
                 rows={3}
@@ -2088,7 +2090,7 @@ export function DocumentEditorView({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium opacity-75">
-                Sections to Include (optional)
+                {t.editorAiSectionsInclude}
               </label>
               <Select
                 mode="multiple"
@@ -2107,7 +2109,7 @@ export function DocumentEditorView({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium opacity-75">
-                  Tone
+                  {t.editorAiTone}
                 </label>
                 <Select
                   className="w-full"
@@ -2124,7 +2126,7 @@ export function DocumentEditorView({
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium opacity-75">
-                  Apply to Editor
+                  {t.editorAiApply}
                 </label>
                 <Segmented
                   block
@@ -2133,8 +2135,8 @@ export function DocumentEditorView({
                     setAiBlocksApplyMode(val as 'replace' | 'append')
                   }
                   options={[
-                    { label: 'Replace', value: 'replace' },
-                    { label: 'Append', value: 'append' },
+                    { label: t.editorAiReplace, value: 'replace' },
+                    { label: t.editorAiAppend, value: 'append' },
                   ]}
                 />
               </div>

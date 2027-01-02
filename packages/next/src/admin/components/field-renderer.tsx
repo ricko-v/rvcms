@@ -804,7 +804,7 @@ export function FieldRenderer({
       case 'text':
         if (
           field.admin?.component === 'media-url' ||
-          /^(imageUrl|mediaUrl|posterUrl|bannerImageUrl|avatarUrl|backgroundImageUrl|thumbnailUrl|logoUrl)$/i.test(field.name)
+          /^(imageUrl|mediaUrl|posterUrl|bannerImageUrl|avatarUrl|backgroundImageUrl|thumbnailUrl|logoUrl|faviconUrl)$/i.test(field.name)
         ) {
           return (
             <MediaUrlFieldInput

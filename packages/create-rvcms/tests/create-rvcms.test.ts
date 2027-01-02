@@ -96,12 +96,12 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.4.1');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.4.1');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.5.0');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.5.0');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();
-    expect(pkg.devDependencies['@rvcms/cli']).toBe('^0.1.1');
+    expect(pkg.devDependencies['@rvcms/cli']).toBe('^0.2.0');
 
     const adminLayout = await readFile(
       join(target, 'src/app/(rvcms)/admin/layout.tsx'),
@@ -122,7 +122,39 @@ describe('create-rvcms', () => {
 
     expect(existsSync(join(target, 'src/components/landing-blocks.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/[slug]/page.tsx'))).toBe(true);
+    expect(existsSync(join(target, 'src/app/posts/page.tsx'))).toBe(true);
     expect(existsSync(join(target, 'src/app/posts/[slug]/page.tsx'))).toBe(true);
+    expect(existsSync(join(target, 'src/app/sitemap.ts'))).toBe(true);
+    expect(existsSync(join(target, 'src/app/robots.ts'))).toBe(true);
+
+    const postsIndex = await readFile(join(target, 'src/app/posts/page.tsx'), 'utf8');
+    expect(postsIndex).toContain('RVCMSThemeShell');
+    expect(postsIndex).toContain('resolveSiteThemeForRequest');
+    expect(postsIndex).toContain('resolveSiteNavLinks');
+    expect(postsIndex).toContain('navLinks={navLinks}');
+    expect(postsIndex).toContain('safeThemeMediaUrl');
+    expect(postsIndex).toContain('rv-posts-grid');
+
+    for (const rel of [
+      'src/app/page.tsx',
+      'src/app/[slug]/page.tsx',
+      'src/app/posts/[slug]/page.tsx',
+    ]) {
+      const src = await readFile(join(target, rel), 'utf8');
+      expect(src).toContain('resolveSiteNavLinks');
+      expect(src).toContain('navLinks={navLinks}');
+    }
+
+    const sitemapFile = await readFile(join(target, 'src/app/sitemap.ts'), 'utf8');
+    expect(sitemapFile).toContain('generateRVCMSSitemap');
+    expect(sitemapFile).toContain('NEXT_PUBLIC_SITE_URL');
+
+    const robotsFile = await readFile(join(target, 'src/app/robots.ts'), 'utf8');
+    expect(robotsFile).toContain('generateRVCMSRobots');
+    expect(robotsFile).toContain('NEXT_PUBLIC_SITE_URL');
+
+    const envExample = await readFile(join(target, '.env.example'), 'utf8');
+    expect(envExample).toContain('NEXT_PUBLIC_SITE_URL=http://localhost:3000');
 
     const layout = await readFile(join(target, 'src/app/layout.tsx'), 'utf8');
     expect(layout).toContain("import '@rvcms/next/themes.css';");
@@ -132,6 +164,9 @@ describe('create-rvcms', () => {
     expect(layout).toContain("'--accent': accent");
     expect(layout).toContain("'--bg': bg");
     expect(layout).toContain('getResolvedSiteTheme()');
+    expect(layout).toContain('generateMetadata');
+    expect(layout).toContain('sanitizeGaMeasurementId');
+    expect(layout).toContain('sanitizeMetaPixelId');
     expect(layout).toContain('VisualEditingBridge');
 
     const landingBlocks = await readFile(
@@ -144,6 +179,8 @@ describe('create-rvcms', () => {
     const homePage = await readFile(join(target, 'src/app/page.tsx'), 'utf8');
     expect(homePage).toContain('RVCMSThemeShell');
     expect(homePage).toContain('resolveSiteThemeForRequest');
+    expect(homePage).toContain('whatsappNumber');
+    expect(homePage).toContain('socialLinks');
 
     const landingCfg = await readFile(join(target, 'src/cms/rvcms.config.ts'), 'utf8');
     const expectedBlocks = [
@@ -170,6 +207,11 @@ describe('create-rvcms', () => {
     expect(landingCfg).toContain('seoFieldsPlugin()');
     expect(landingCfg).toContain('readingTimePlugin()');
     expect(landingCfg).toContain('aiAssistantPlugin()');
+    expect(landingCfg).toContain("field.text('logoUrl'");
+    expect(landingCfg).toContain("field.text('faviconUrl'");
+    expect(landingCfg).toContain("field.text('whatsappNumber'");
+    expect(landingCfg).toContain("field.text('instagramUrl'");
+    expect(landingCfg).toContain("field.text('googleAnalyticsId'");
     expect(landingCfg).not.toContain('minimal-writer');
 
     const globalsCss = await readFile(join(target, 'src/app/globals.css'), 'utf8');

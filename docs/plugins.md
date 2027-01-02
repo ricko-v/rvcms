@@ -75,6 +75,11 @@ export default defineConfig({
       // GEMINI_API_KEY, OPENAI_API_KEY, RVCMS_AI_MODEL, RVCMS_AI_BASE_URL
       provider: 'auto',          // 'auto' | 'gemini' | 'openai' | 'custom'
       maxRequestsPerMinute: 20,  // per-user sliding-window limit
+      // Optional SaaS quota & usage metering hooks (v0.5.0):
+      checkQuota: async ({ cms, req, action }) => ({ allowed: true }), // false -> 429 TOO_MANY_REQUESTS
+      onUsage: async ({ cms, req, action, provider, model }) => {
+        // Record usage per user/tenant for billing or dashboards
+      },
     }),
   ],
 });

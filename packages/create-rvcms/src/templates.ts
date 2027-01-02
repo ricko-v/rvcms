@@ -15,8 +15,8 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     '@ant-design/icons': '^6.3.4',
     '@ant-design/nextjs-registry': '^1.3.0',
     '@rvcms/client': '^0.1.0',
-    '@rvcms/core': '^0.4.1',
-    '@rvcms/next': '^0.4.1',
+    '@rvcms/core': '^0.5.0',
+    '@rvcms/next': '^0.5.0',
     '@tiptap/extension-image': '^3.35.3',
     '@tiptap/react': '^3.35.3',
     '@tiptap/starter-kit': '^3.35.3',
@@ -66,7 +66,7 @@ function buildPackageJson(opts: ResolvedScaffoldOptions): string {
     },
     dependencies: sortedDeps,
     devDependencies: {
-      '@rvcms/cli': '^0.1.1',
+      '@rvcms/cli': '^0.2.0',
       '@types/node': '^22.0.0',
       '@types/react': '^19.0.0',
       '@types/react-dom': '^19.0.0',
@@ -132,6 +132,9 @@ function buildEnvExample(opts: ResolvedScaffoldOptions): string {
   }
 
   lines.push(
+    '',
+    '# Site URL (used for sitemap.xml & robots.txt)',
+    'NEXT_PUBLIC_SITE_URL=http://localhost:3000',
     '',
     '# AI Content Assistant Plugin (optional — set one key to enable AI Assist in Editor)',
     '# GEMINI_API_KEY=',
@@ -630,9 +633,42 @@ function buildRvcmsConfig(opts: ResolvedScaffoldOptions): string {
           field.text('tagline', {
             defaultValue: 'Modular landing pages powered by rvcms.',
           }),
+          field.text('logoUrl', { label: 'Logo URL (Pick Media)' }),
+          field.text('faviconUrl', { label: 'Favicon URL (Pick Media)' }),
           field.text('homePageSlug', { defaultValue: 'home' }),
           field.text('headerCtaLabel', { defaultValue: 'Open Admin' }),
           field.text('headerCtaUrl', { defaultValue: '/admin' }),
+          field.text('whatsappNumber', {
+            label: 'WhatsApp Number (Floating Button)',
+            admin: { placeholder: 'e.g. 081234567890 or 6281234567890' },
+          }),
+          field.text('whatsappMessage', {
+            label: 'WhatsApp Greeting Message',
+            admin: { placeholder: 'Halo, saya ingin bertanya...' },
+          }),
+          field.text('instagramUrl', {
+            label: 'Instagram URL or @handle',
+          }),
+          field.text('tiktokUrl', {
+            label: 'TikTok URL or @handle',
+          }),
+          field.text('linkedinUrl', {
+            label: 'LinkedIn URL',
+          }),
+          field.text('youtubeUrl', {
+            label: 'YouTube URL',
+          }),
+          field.text('contactEmail', {
+            label: 'Public Contact Email',
+          }),
+          field.text('googleAnalyticsId', {
+            label: 'Google Analytics 4 ID (optional)',
+            admin: { placeholder: 'G-XXXXXXXXXX' },
+          }),
+          field.text('metaPixelId', {
+            label: 'Meta Pixel ID (optional)',
+            admin: { placeholder: '123456789012345' },
+          }),
           field.text('footerText', {
             defaultValue:
               'Built with rvcms — database-agnostic headless CMS for Next.js.',
@@ -813,7 +849,11 @@ export default async function HomePage() {
 }
 
 function buildBlogPostPage(): string {
-  return `import { RVCMSThemeShell, resolveSiteThemeForRequest } from '@rvcms/next/themes';
+  return `import {
+  RVCMSThemeShell,
+  resolveSiteNavLinks,
+  resolveSiteThemeForRequest,
+} from '@rvcms/next/themes';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -944,7 +984,7 @@ export default async function PostPage({
   const sp = await searchParams;
   const cookieStore = await cookies();
   const cms = await getCMS();
-  const [settings, res, theme] = await Promise.all([
+  const [settings, res, theme, navLinks] = await Promise.all([
     cms.getGlobal('site_settings', { req: { user: null, overrideAccess: true } }),
     cms.find(
       'posts',
@@ -960,6 +1000,7 @@ export default async function PostPage({
       searchParams: sp,
       cookieHeader: cookieStore.toString(),
     }),
+    resolveSiteNavLinks(cms),
   ]);
 
   const post = res.docs[0];
@@ -967,6 +1008,8 @@ export default async function PostPage({
 
   const siteName = String(settings.siteName ?? 'rvcms Studio');
   const tagline = String(settings.tagline ?? 'Modular landing pages powered by rvcms.');
+  const headerCtaLabel = String(settings.headerCtaLabel ?? 'Open Admin').trim();
+  const headerCtaUrl = String(settings.headerCtaUrl ?? '/admin').trim();
   const footerText = String(
     settings.footerText ?? 'Built with rvcms — database-agnostic headless CMS for Next.js.',
   );
@@ -976,9 +1019,20 @@ export default async function PostPage({
       theme={theme}
       siteName={siteName}
       tagline={tagline}
-      headerCtaLabel="Edit in Admin →"
-      headerCtaUrl="/admin"
+      logoUrl={typeof settings.logoUrl === 'string' ? settings.logoUrl : undefined}
+      navLinks={navLinks}
+      headerCtaLabel={headerCtaLabel ? \`\${headerCtaLabel} →\` : undefined}
+      headerCtaUrl={headerCtaUrl}
       footerText={footerText}
+      whatsappNumber={typeof settings.whatsappNumber === 'string' ? settings.whatsappNumber : undefined}
+      whatsappMessage={typeof settings.whatsappMessage === 'string' ? settings.whatsappMessage : undefined}
+      socialLinks={{
+        instagram: typeof settings.instagramUrl === 'string' ? settings.instagramUrl : undefined,
+        tiktok: typeof settings.tiktokUrl === 'string' ? settings.tiktokUrl : undefined,
+        linkedin: typeof settings.linkedinUrl === 'string' ? settings.linkedinUrl : undefined,
+        youtube: typeof settings.youtubeUrl === 'string' ? settings.youtubeUrl : undefined,
+        email: typeof settings.contactEmail === 'string' ? settings.contactEmail : undefined,
+      }}
       enableVisualEditing={false}
     >
       <article className="rv-article">
@@ -2166,7 +2220,11 @@ export function LandingBlocks({
 }
 
 function buildLandingHomePage(): string {
-  return `import { RVCMSThemeShell, resolveSiteThemeForRequest } from '@rvcms/next/themes';
+  return `import {
+  RVCMSThemeShell,
+  resolveSiteNavLinks,
+  resolveSiteThemeForRequest,
+} from '@rvcms/next/themes';
 import { cookies } from 'next/headers';
 import { getCMS } from '@/cms/rvcms.config';
 import { LandingBlocks } from '@/components/landing-blocks';
@@ -2193,7 +2251,7 @@ export default async function HomePage({
     settings.footerText ?? 'Built with rvcms — database-agnostic headless CMS for Next.js.',
   );
 
-  const [pagesRes, postsRes] = await Promise.all([
+  const [pagesRes, postsRes, navLinks] = await Promise.all([
     cms.find(
       'pages',
       {
@@ -2217,6 +2275,7 @@ export default async function HomePage({
       },
       { req: { user: null } },
     ),
+    resolveSiteNavLinks(cms),
   ]);
   const homePage = pagesRes.docs[0];
   const theme = await resolveSiteThemeForRequest(cms, {
@@ -2233,9 +2292,20 @@ export default async function HomePage({
       theme={theme}
       siteName={siteName}
       tagline={tagline}
+      logoUrl={typeof settings.logoUrl === 'string' ? settings.logoUrl : undefined}
+      navLinks={navLinks}
       headerCtaLabel={headerCtaLabel ? \`\${headerCtaLabel} →\` : undefined}
       headerCtaUrl={headerCtaUrl}
       footerText={footerText}
+      whatsappNumber={typeof settings.whatsappNumber === 'string' ? settings.whatsappNumber : undefined}
+      whatsappMessage={typeof settings.whatsappMessage === 'string' ? settings.whatsappMessage : undefined}
+      socialLinks={{
+        instagram: typeof settings.instagramUrl === 'string' ? settings.instagramUrl : undefined,
+        tiktok: typeof settings.tiktokUrl === 'string' ? settings.tiktokUrl : undefined,
+        linkedin: typeof settings.linkedinUrl === 'string' ? settings.linkedinUrl : undefined,
+        youtube: typeof settings.youtubeUrl === 'string' ? settings.youtubeUrl : undefined,
+        email: typeof settings.contactEmail === 'string' ? settings.contactEmail : undefined,
+      }}
       enableVisualEditing={false}
     >
       {homePage ? (
@@ -2267,7 +2337,11 @@ export default async function HomePage({
 }
 
 function buildLandingSlugPage(): string {
-  return `import { RVCMSThemeShell, resolveSiteThemeForRequest } from '@rvcms/next/themes';
+  return `import {
+  RVCMSThemeShell,
+  resolveSiteNavLinks,
+  resolveSiteThemeForRequest,
+} from '@rvcms/next/themes';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getCMS } from '@/cms/rvcms.config';
@@ -2286,7 +2360,7 @@ export default async function DynamicPage({
   const sp = await searchParams;
   const cookieStore = await cookies();
   const cms = await getCMS();
-  const [settings, res, postsRes] = await Promise.all([
+  const [settings, res, postsRes, navLinks] = await Promise.all([
     cms.getGlobal('site_settings', { req: { user: null, overrideAccess: true } }),
     cms.find(
       'pages',
@@ -2308,6 +2382,7 @@ export default async function DynamicPage({
       },
       { req: { user: null } },
     ),
+    resolveSiteNavLinks(cms),
   ]);
 
   const page = res.docs[0];
@@ -2322,6 +2397,8 @@ export default async function DynamicPage({
 
   const siteName = String(settings.siteName ?? 'rvcms Landing');
   const tagline = String(settings.tagline ?? 'Modular landing pages powered by rvcms.');
+  const headerCtaLabel = String(settings.headerCtaLabel ?? 'Open Admin').trim();
+  const headerCtaUrl = String(settings.headerCtaUrl ?? '/admin').trim();
   const footerText = String(
     settings.footerText ?? 'Built with rvcms — database-agnostic headless CMS for Next.js.',
   );
@@ -2331,14 +2408,237 @@ export default async function DynamicPage({
       theme={theme}
       siteName={siteName}
       tagline={tagline}
-      headerCtaLabel="Edit in Admin →"
-      headerCtaUrl="/admin"
+      logoUrl={typeof settings.logoUrl === 'string' ? settings.logoUrl : undefined}
+      navLinks={navLinks}
+      headerCtaLabel={headerCtaLabel ? \`\${headerCtaLabel} →\` : undefined}
+      headerCtaUrl={headerCtaUrl}
       footerText={footerText}
+      whatsappNumber={typeof settings.whatsappNumber === 'string' ? settings.whatsappNumber : undefined}
+      whatsappMessage={typeof settings.whatsappMessage === 'string' ? settings.whatsappMessage : undefined}
+      socialLinks={{
+        instagram: typeof settings.instagramUrl === 'string' ? settings.instagramUrl : undefined,
+        tiktok: typeof settings.tiktokUrl === 'string' ? settings.tiktokUrl : undefined,
+        linkedin: typeof settings.linkedinUrl === 'string' ? settings.linkedinUrl : undefined,
+        youtube: typeof settings.youtubeUrl === 'string' ? settings.youtubeUrl : undefined,
+        email: typeof settings.contactEmail === 'string' ? settings.contactEmail : undefined,
+      }}
       enableVisualEditing={false}
     >
       <LandingBlocks sections={page.sections} theme={theme} posts={postsRes.docs} />
     </RVCMSThemeShell>
   );
+}
+`;
+}
+
+function buildLandingPostsIndexPage(): string {
+  return `import {
+  RVCMSThemeShell,
+  resolveSiteNavLinks,
+  resolveSiteThemeForRequest,
+  safeThemeMediaUrl,
+} from '@rvcms/next/themes';
+import { cookies } from 'next/headers';
+import Link from 'next/link';
+import { getCMS } from '@/cms/rvcms.config';
+
+export const dynamic = 'force-dynamic';
+
+export default async function PostsIndexPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ rvcms_theme?: string }>;
+}) {
+  const sp = await searchParams;
+  const cookieStore = await cookies();
+  const cms = await getCMS();
+  const [settings, postsRes, navLinks] = await Promise.all([
+    cms.getGlobal('site_settings', {
+      req: { user: null, overrideAccess: true },
+    }),
+    cms.find(
+      'posts',
+      {
+        status: 'published',
+        sort: '-createdAt',
+        limit: 50,
+        populate: ['coverImage'],
+      },
+      { req: { user: null } },
+    ),
+    resolveSiteNavLinks(cms),
+  ]);
+
+  const theme = await resolveSiteThemeForRequest(cms, {
+    searchParams: sp,
+    cookieHeader: cookieStore.toString(),
+  });
+
+  const siteName = String(settings.siteName ?? 'rvcms Landing');
+  const tagline = String(
+    settings.tagline ?? 'Modular landing pages powered by rvcms.',
+  );
+  const headerCtaLabel = String(settings.headerCtaLabel ?? 'Open Admin').trim();
+  const headerCtaUrl = String(settings.headerCtaUrl ?? '/admin').trim();
+  const footerText = String(
+    settings.footerText ??
+      'Built with rvcms — database-agnostic headless CMS for Next.js.',
+  );
+
+  return (
+    <RVCMSThemeShell
+      theme={theme}
+      siteName={siteName}
+      tagline={tagline}
+      logoUrl={typeof settings.logoUrl === 'string' ? settings.logoUrl : undefined}
+      navLinks={navLinks}
+      headerCtaLabel={headerCtaLabel ? \`\${headerCtaLabel} →\` : undefined}
+      headerCtaUrl={headerCtaUrl}
+      footerText={footerText}
+      whatsappNumber={
+        typeof settings.whatsappNumber === 'string'
+          ? settings.whatsappNumber
+          : undefined
+      }
+      whatsappMessage={
+        typeof settings.whatsappMessage === 'string'
+          ? settings.whatsappMessage
+          : undefined
+      }
+      socialLinks={{
+        instagram:
+          typeof settings.instagramUrl === 'string'
+            ? settings.instagramUrl
+            : undefined,
+        tiktok:
+          typeof settings.tiktokUrl === 'string' ? settings.tiktokUrl : undefined,
+        linkedin:
+          typeof settings.linkedinUrl === 'string'
+            ? settings.linkedinUrl
+            : undefined,
+        youtube:
+          typeof settings.youtubeUrl === 'string'
+            ? settings.youtubeUrl
+            : undefined,
+        email:
+          typeof settings.contactEmail === 'string'
+            ? settings.contactEmail
+            : undefined,
+      }}
+      enableVisualEditing={false}
+    >
+      <section className="rv-section-block rv-section-space">
+        <div className="rv-section-header">
+          <div className="rv-eyebrow">Editorial</div>
+          <h1 className="rv-section-title">All Posts</h1>
+        </div>
+
+        {postsRes.docs.length === 0 ? (
+          <div className="rv-card-item" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+            <p className="rv-post-excerpt" style={{ marginBottom: '1rem' }}>
+              No posts have been published yet. Create your first article inside{' '}
+              <code>/admin</code>.
+            </p>
+            <Link href="/admin" className="rv-btn">
+              Open Admin →
+            </Link>
+          </div>
+        ) : (
+          <div className="rv-posts-grid">
+            {postsRes.docs.map((post) => {
+              const postSlug = encodeURIComponent(
+                String(post.slug ?? post.id ?? ''),
+              );
+              const cover =
+                post.coverImage && typeof post.coverImage === 'object'
+                  ? (post.coverImage as { url?: string; alt?: string })
+                  : null;
+              const coverUrl = cover?.url ? safeThemeMediaUrl(cover.url) : null;
+              const dateRaw =
+                typeof post.publishedAt === 'string' && post.publishedAt
+                  ? post.publishedAt
+                  : typeof post.updatedAt === 'string' && post.updatedAt
+                    ? post.updatedAt
+                    : null;
+              const dateLabel = dateRaw
+                ? new Date(dateRaw).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                  })
+                : null;
+              const mins =
+                typeof post.readingTimeMinutes === 'number' &&
+                post.readingTimeMinutes > 0
+                  ? post.readingTimeMinutes
+                  : null;
+              const metaParts = [
+                dateLabel,
+                mins ? \`\${mins} min read\` : null,
+              ].filter(Boolean);
+
+              return (
+                <Link
+                  key={String(post.id ?? postSlug)}
+                  href={\`/posts/\${postSlug}\`}
+                  className="rv-post-card"
+                >
+                  {coverUrl ? (
+                    <div className="rv-post-cover">
+                      <img
+                        src={coverUrl}
+                        alt={String(cover?.alt ?? post.title ?? '')}
+                      />
+                    </div>
+                  ) : null}
+                  <div className="rv-post-body">
+                    <div className="rv-post-meta">
+                      {metaParts.length > 0
+                        ? metaParts.join(' · ')
+                        : \`/\${String(post.slug ?? '')}\`}
+                    </div>
+                    <h2 className="rv-post-title">
+                      {String(post.title ?? 'Untitled')}
+                    </h2>
+                    {typeof post.excerpt === 'string' && post.excerpt.trim() ? (
+                      <p className="rv-post-excerpt">{post.excerpt}</p>
+                    ) : null}
+                    <div className="rv-post-more">Read article →</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </RVCMSThemeShell>
+  );
+}
+`;
+}
+
+function buildSitemapFile(): string {
+  return `import { generateRVCMSSitemap } from '@rvcms/next';
+import type { MetadataRoute } from 'next';
+import { getCMS } from '@/cms/rvcms.config';
+
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const cms = await getCMS();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+  return generateRVCMSSitemap(cms, { siteUrl });
+}
+`;
+}
+
+function buildRobotsFile(): string {
+  return `import { generateRVCMSRobots } from '@rvcms/next';
+import type { MetadataRoute } from 'next';
+
+export default function robots(): MetadataRoute.Robots {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+  return generateRVCMSRobots({ siteUrl });
 }
 `;
 }
@@ -2513,8 +2813,9 @@ export default async function AdminPage() {
 `,
     'src/app/layout.tsx': `import type { Metadata } from 'next';
 import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import Script from 'next/script';
 import type { CSSProperties, ReactNode } from 'react';
-${opts.template !== 'minimal' ? "import '@rvcms/next/themes.css';\n" : ''}${opts.template === 'landing' ? "import { VisualEditingBridge } from '@rvcms/next/visual-editing';\n" : ''}import { getCMS } from '@/cms/rvcms.config';
+${opts.template !== 'minimal' ? "import '@rvcms/next/themes.css';\n" : ''}${opts.template === 'landing' ? "import { safeThemeMediaUrl, sanitizeGaMeasurementId, sanitizeMetaPixelId } from '@rvcms/next/themes';\nimport { VisualEditingBridge } from '@rvcms/next/visual-editing';\n" : ''}import { getCMS } from '@/cms/rvcms.config';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -2537,10 +2838,33 @@ const instrumentSerif = Instrument_Serif({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
-  title: '${opts.projectName}',
-  description: 'Powered by rvcms + Next.js',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let title = '${opts.projectName}';
+  let description = 'Powered by rvcms + Next.js';
+  let favicon: string | null = null;
+
+  try {
+    const cms = await getCMS();
+    const settings = await cms.getGlobal('site_settings', {
+      req: { user: null, overrideAccess: true },
+    });
+    if (typeof settings.siteName === 'string' && settings.siteName.trim()) {
+      title = settings.siteName.trim();
+    }
+    if (typeof settings.tagline === 'string' && settings.tagline.trim()) {
+      description = settings.tagline.trim();
+    }
+    ${opts.template === 'landing' ? "favicon = safeThemeMediaUrl(settings.faviconUrl);" : ''}
+  } catch {
+    // Fallback during static build before database sync.
+  }
+
+  return {
+    title,
+    description,
+    ...(favicon ? { icons: { icon: favicon, shortcut: favicon } } : {}),
+  };
+}
 
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -2553,12 +2877,20 @@ function safeHex(raw: unknown, fallback: string): string {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   let accent = '#0f766e';
   let bg = '#f6f1e9';
+  let gaId: string | null = null;
+  let pixelId: string | null = null;
 
   try {
     const cms = await getCMS();
-    const theme = await cms.getResolvedSiteTheme();
+    const [theme, settings] = await Promise.all([
+      cms.getResolvedSiteTheme(),
+      cms.getGlobal('site_settings', {
+        req: { user: null, overrideAccess: true },
+      }),
+    ]);
     accent = safeHex(theme.tokens.accent, accent);
     bg = safeHex(theme.tokens.canvas, bg);
+    ${opts.template === 'landing' ? "gaId = sanitizeGaMeasurementId(settings.googleAnalyticsId);\n    pixelId = sanitizeMetaPixelId(settings.metaPixelId);" : "void settings;"}
   } catch {
     // Fallback to default palette if database is not yet initialized (e.g. static build).
   }
@@ -2571,12 +2903,30 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     >
       <body>
         ${opts.template === 'landing' ? '<VisualEditingBridge accentColor={accent} />\n        ' : ''}{children}
+        {gaId ? (
+          <>
+            <Script
+              src={\`https://www.googletagmanager.com/gtag/js?id=\${gaId}\`}
+              strategy="afterInteractive"
+            />
+            <Script id="rvcms-ga4" strategy="afterInteractive">
+              {\`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','\${gaId}');\`}
+            </Script>
+          </>
+        ) : null}
+        {pixelId ? (
+          <Script id="rvcms-meta-pixel" strategy="afterInteractive">
+            {\`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','\${pixelId}');fbq('track','PageView');\`}
+          </Script>
+        ) : null}
       </body>
     </html>
   );
 }
 `,
     'src/app/globals.css': buildGlobalsCss(),
+    'src/app/sitemap.ts': buildSitemapFile(),
+    'src/app/robots.ts': buildRobotsFile(),
   };
 
   if (opts.template === 'minimal') {
@@ -2588,6 +2938,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     files['src/components/landing-blocks.tsx'] = buildThemedLandingBlocks();
     files['src/app/page.tsx'] = buildLandingHomePage();
     files['src/app/[slug]/page.tsx'] = buildLandingSlugPage();
+    files['src/app/posts/page.tsx'] = buildLandingPostsIndexPage();
     files['src/app/posts/[slug]/page.tsx'] = buildBlogPostPage();
   }
 

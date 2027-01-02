@@ -139,6 +139,9 @@ export type {
   LocaleDefinition,
   LocalizationConfig,
   ResolvedAdminConfig,
+  MediaConfig,
+  MediaQuotaCheckContext,
+  MediaQuotaCheckResult,
   ResolvedAuthConfig,
   ResolvedConfig,
   ResolvedLocalizationConfig,
@@ -330,9 +333,13 @@ export {
   type AiGenerateSeoResult,
   type AiGenerateThemeResult,
   type AiProviderKind,
+  type AiQuotaAction,
+  type AiQuotaCheckContext,
+  type AiQuotaCheckResult,
   type AiStatusResult,
   type AiSummarizeResult,
   type AiTranslateResult,
+  type AiUsageHookContext,
 } from './plugins/ai-assistant-plugin.js';
 
 export {

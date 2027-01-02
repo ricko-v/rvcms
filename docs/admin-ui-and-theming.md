@@ -101,6 +101,15 @@ admin: {
 }
 ```
 
+## Simple Mode vs Developer Mode, `ID / EN` & Quick Start
+
+Starting in **`v0.5.0`**, Admin Studio ships a non-technical onboarding experience out of the box (persisted safely in `localStorage` without hydration mismatch):
+
+- **Simple Mode (default) vs Developer Mode** — Hides 9 technical routes (`/content-types`, `/api-keys`, `/api-docs`, `/webhooks`, `/redirects`, `/roles`, `/system`, `/activity`, `/email`) and dialect badges until you toggle **Developer Mode** at the bottom of the sidebar.
+- **`ID / EN` Admin UI Switcher** — Switch between English and Bahasa Indonesia across the Admin Shell, Dashboard, **Media Library**, **Site Themes**, and **Document Editor**.
+- **Quick Start Checklist** — A dismissible 4-step live-progress checklist on `/admin` guiding new users through Site Identity, Themes, Homepage creation, and Media upload.
+- **1-Click Business Starters** — Create a ready-made homepage, theme, and sample post in one click from 4 bilingual presets (**Company Profile**, **SaaS / POS**, **Cafe / F&B**, **Portfolio / Agency**). If a `home` page already exists, a separate **Draft** is created by default unless overwrite is explicitly checked.
+
 ## Built-In Views & Features
 
 - **Dashboard (`/admin`)** — Collection KPIs (with Published/Draft breakdown), media count & total stored bytes, **Privacy-First Site Analytics** widget (`7d / 14d / 30d` trend bars, conversion rate, Top Pages, Top Referrers, Locales & Devices), **Drafts & Scheduled Queue** with one-click **Publish Due**, **Recent Activity** panel (permission-gated), active adapters, and current theme preset.
@@ -108,7 +117,7 @@ admin: {
 - **Collection List (`/admin/collections/:slug`)** — **Multi-Layout Views** (`Table | Grid | Kanban` drag-and-drop), **Column Picker & Saved Filter Views**, search, sorting, pagination, status filter (`All` / `Published` / `Draft`), **`Scheduled`** badge, **Homepage** badge & 1-click **Set as Homepage**, **Bulk Publish / Set Draft**, bulk delete/restore, **Active / Trash** switcher (when `softDelete: true`), **Duplicate**, **Export JSON/CSV**, and **Import JSON/CSV** modal (`create` / `upsert`).
 - **Document Editor (`/admin/collections/:slug/:id`)** — 2-column layout with sticky toolbar, **Split-Screen Live Preview** (`Desktop | Tablet | Mobile`, synced with active locale) with **Interactive Visual Editing (2-Way Block Sync)**, TipTap v3 rich text editor (links, headings, code blocks, lists, inline Media Picker images), **Visual Block Picker** (wireframe cards, collapse/expand all, duplicate block, **Locate in Preview**, inline `Pick Media` for image URL fields), **Quick-Create Relation** (`+` modal), **Drag-and-Drop Reorder** (`array` & `blocks`), **Locale Switcher** with 1-click **`Copy from EN`**, **Publishing** scheduler (`datetime-local`), **SERP & Social OG Preview Card**, **Auto-Redirect 301** prompt on published slug change, **Editorial Notes** (`document_comments`), **Version History** drawer with field diff preview & rollback, **Duplicate**, **View / Preview Draft**, `⌘S`/`Ctrl+S` save shortcut, and unsaved-changes navigation guard.
 - **Globals (`/admin/globals/:slug`)** — Singleton settings editor with built-in AntD `ColorPicker` (`admin: { component: 'color' }`), localization switcher, and permission-aware read-only state.
-- **Media Library (`/admin/media`)** — Collapsible upload panel with optional folder input, **Browser Image Crop/Rotate/WebP Optimizer**, page-level drag-and-drop, unified search/type/sort toolbar, dot-grid asset previews (`Grid` / `List`), bulk selection & delete, and **Inspector Drawer** (video/image preview, Copy URL, Copy Markdown, specs grid, **`Used In` Usage Check**, Alt/Caption editor).
+- **Media Library (`/admin/media`)** — Collapsible upload panel with optional folder input, **`Auto-optimize > 1.5 MB`** WebP auto-compression (enabled by default, max `1600px`), **Browser Image Crop/Rotate/WebP Optimizer**, page-level drag-and-drop, unified search/type/sort toolbar, dot-grid asset previews (`Grid` / `List`), bulk selection & delete, and **Inspector Drawer** (video/image preview, Copy URL, Copy Markdown, specs grid, **`Used In` Usage Check**, Alt/Caption editor).
 - **Forms (`/admin/forms`)** — Drag-and-drop dynamic form builder, live preview, submissions drawer with status updates & CSV export, honeypot spam filter, and optional SMTP notifications.
 - **Redirects (`/admin/redirects`)** — 301/302 URL redirect rules with hit counts, loop guard, and live redirect tester.
 - **Users (`/admin/users`)** — RBAC user management with custom role assignment and optional email invite.

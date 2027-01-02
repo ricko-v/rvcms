@@ -319,7 +319,7 @@ function sanitizeDownloadFilename(name: string): string {
 }
 
 export function createRVCMSRouteHandlers(
-  getCMS: () => Promise<RVCMS> | RVCMS,
+  getCMS: (request: Request) => Promise<RVCMS> | RVCMS,
   securityOptions?: RouteHandlerSecurityOptions,
 ): RVCMSRouteHandlers {
   const rateLimitEnabled = securityOptions?.rateLimit?.enabled !== false;
@@ -352,7 +352,7 @@ export function createRVCMSRouteHandlers(
     context: RouteHandlerContext,
   ): Promise<Response> => {
     try {
-      const cms = await getCMS();
+      const cms = await getCMS(request);
       const segments = await resolveSegments(context);
       const url = new URL(request.url);
       const cookieName = cms.config.auth.cookieName;

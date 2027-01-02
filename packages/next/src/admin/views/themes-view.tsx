@@ -50,21 +50,11 @@ import {
   type RVCMSThemePreviewPayload,
 } from '../../visual-editing/protocol.js';
 import type { RVCMSApiClient, SiteThemesResponse } from '../lib/api-client.js';
+import { useAdminUiPrefs } from '../lib/admin-ui-prefs.js';
 
 export interface ThemesViewProps {
   api: RVCMSApiClient;
 }
-
-const CATEGORY_OPTIONS: Array<{ label: string; value: 'all' | SiteThemeCategory }> = [
-  { label: 'All', value: 'all' },
-  { label: 'Editorial', value: 'editorial' },
-  { label: 'SaaS', value: 'saas' },
-  { label: 'Commerce', value: 'commerce' },
-  { label: 'Creative', value: 'creative' },
-  { label: 'Corporate', value: 'corporate' },
-  { label: 'Blog', value: 'blog' },
-  { label: 'Custom', value: 'custom' },
-];
 
 const FONT_PAIRING_OPTIONS: Array<{ label: string; value: SiteThemeFontPairing }> = [
   { label: 'Editorial Serif', value: 'editorial' },
@@ -620,6 +610,7 @@ function ThemeMiniMockup({
 
 export function ThemesView({ api }: ThemesViewProps) {
   const { message } = App.useApp();
+  const { t } = useAdminUiPrefs();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [data, setData] = useState<SiteThemesResponse | null>(null);
@@ -972,6 +963,20 @@ export function ThemesView({ api }: ThemesViewProps) {
     }
   };
 
+  const localizedCategoryOptions = useMemo(
+    () => [
+      { label: t.themesCatAll, value: 'all' as const },
+      { label: t.themesCatEditorial, value: 'editorial' as const },
+      { label: t.themesCatSaas, value: 'saas' as const },
+      { label: t.themesCatCommerce, value: 'commerce' as const },
+      { label: t.themesCatCreative, value: 'creative' as const },
+      { label: t.themesCatCorporate, value: 'corporate' as const },
+      { label: t.themesCatBlog, value: 'blog' as const },
+      { label: t.themesCatCustom, value: 'custom' as const },
+    ],
+    [t],
+  );
+
   if (loading && !data) {
     return (
       <div className="flex min-h-[260px] items-center justify-center">
@@ -1003,16 +1008,15 @@ export function ThemesView({ api }: ThemesViewProps) {
         <div>
           <Typography.Title level={3} className="m-0">
             <SkinOutlined className="mr-2" />
-            Site Themes
+            {t.themesTitle}
           </Typography.Title>
           <Typography.Text type="secondary">
-            Switch your public website theme in one click without changing pages,
-            posts, or blocks.
+            {t.themesSubtitle}
           </Typography.Text>
         </div>
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-            Refresh
+            {t.refresh}
           </Button>
           <Button
             icon={<ThunderboltOutlined />}
@@ -1026,20 +1030,20 @@ export function ThemesView({ api }: ThemesViewProps) {
               setAiModalOpen(true);
             }}
           >
-            AI Theme Designer
+            {t.themesAiDesigner}
           </Button>
           <Button
             icon={<ImportOutlined />}
             onClick={() => setImportOpen(true)}
           >
-            Import Preset
+            {t.themesImportPreset}
           </Button>
           <Button
             icon={<DownloadOutlined />}
             onClick={() => void handleExportPreset()}
             disabled={!data}
           >
-            Export Active
+            {t.themesExportActive}
           </Button>
           {activeTheme ? (
             <Button
@@ -1047,7 +1051,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               icon={<BgColorsOutlined />}
               onClick={() => openCustomizer(activeTheme)}
             >
-              Customize Active
+              {t.themesCustomizeActive}
             </Button>
           ) : null}
         </Space>
@@ -1068,10 +1072,10 @@ export function ThemesView({ api }: ThemesViewProps) {
               <div className="space-y-1.5">
                 <Space size={6} wrap>
                   <Tag color="success" icon={<CheckCircleFilled />}>
-                    Active Theme
+                    {t.themesActiveTheme}
                   </Tag>
                   <Tag>{activeTheme.category}</Tag>
-                  {activeIsCustomized ? <Tag color="blue">Customized</Tag> : null}
+                  {activeIsCustomized ? <Tag color="blue">{t.themesCustomized}</Tag> : null}
                 </Space>
                 <Typography.Title level={4} className="m-0">
                   {activeTheme.name}
@@ -1111,14 +1115,14 @@ export function ThemesView({ api }: ThemesViewProps) {
                   setPreviewTheme(activeTheme);
                 }}
               >
-                Live Preview
+                {t.themesLivePreview}
               </Button>
               <Button
                 type="primary"
                 icon={<BgColorsOutlined />}
                 onClick={() => openCustomizer(activeTheme)}
               >
-                Customize
+                {t.themesCustomize}
               </Button>
             </Space>
           </div>
@@ -1130,12 +1134,12 @@ export function ThemesView({ api }: ThemesViewProps) {
         <Segmented
           value={category}
           onChange={(val) => setCategory(val as 'all' | SiteThemeCategory)}
-          options={CATEGORY_OPTIONS}
+          options={localizedCategoryOptions}
         />
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          placeholder="Search themes..."
+          placeholder={t.themesSearchPlaceholder}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full sm:w-64"
@@ -1145,7 +1149,7 @@ export function ThemesView({ api }: ThemesViewProps) {
       {/* Gallery Grid */}
       {filteredThemes.length === 0 ? (
         <Card>
-          <Empty description="No themes match your filter." />
+          <Empty description={t.themesEmpty} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -1182,12 +1186,12 @@ export function ThemesView({ api }: ThemesViewProps) {
                     <Space size={4} wrap>
                       {isActive ? (
                         <Tag color="success" className="m-0">
-                          Active
+                          {t.themesActive}
                         </Tag>
                       ) : null}
                       {isCustomized ? (
                         <Tag color="blue" className="m-0">
-                          Custom
+                          {t.themesCustom}
                         </Tag>
                       ) : null}
                       <Tag className="m-0">{theme.category}</Tag>
@@ -1234,14 +1238,14 @@ export function ThemesView({ api }: ThemesViewProps) {
                         setPreviewTheme(theme);
                       }}
                     >
-                      Preview
+                      {t.themesPreview}
                     </Button>
                     <Button
                       size="small"
                       icon={<BgColorsOutlined />}
                       onClick={() => openCustomizer(theme)}
                     >
-                      Customize
+                      {t.themesCustomize}
                     </Button>
                     {!isActive ? (
                       <Button
@@ -1251,7 +1255,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                         onClick={() => void handleActivate(theme.id)}
                         className="ml-auto"
                       >
-                        Activate
+                        {t.themesActivate}
                       </Button>
                     ) : null}
                   </div>
@@ -1274,11 +1278,11 @@ export function ThemesView({ api }: ThemesViewProps) {
             <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
               <Space size={8} wrap>
                 <Typography.Text strong>
-                  Preview: {previewTheme.name}
+                  {t.themesPreview}: {previewTheme.name}
                 </Typography.Text>
                 <Tag>{previewTheme.category}</Tag>
                 {data?.activeThemeId === previewTheme.id ? (
-                  <Tag color="success">Active</Tag>
+                  <Tag color="success">{t.themesActive}</Tag>
                 ) : null}
               </Space>
               <Space size={8} wrap>
@@ -1287,9 +1291,9 @@ export function ThemesView({ api }: ThemesViewProps) {
                   value={viewport}
                   onChange={(v) => setViewport(v as 'desktop' | 'tablet' | 'mobile')}
                   options={[
-                    { label: 'Desktop', value: 'desktop' },
-                    { label: 'Tablet', value: 'tablet' },
-                    { label: 'Mobile', value: 'mobile' },
+                    { label: t.themesDesktop, value: 'desktop' },
+                    { label: t.themesTablet, value: 'tablet' },
+                    { label: t.themesMobile, value: 'mobile' },
                   ]}
                 />
                 <Button
@@ -1303,7 +1307,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Open Tab ↗
+                  {t.themesOpenTab}
                 </Button>
                 {data?.activeThemeId !== previewTheme.id ? (
                   <Button
@@ -1315,7 +1319,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                       setPreviewReloadKey((k) => k + 1);
                     }}
                   >
-                    Activate Theme
+                    {t.themesActivateThemeBtn}
                   </Button>
                 ) : null}
               </Space>
@@ -1341,7 +1345,9 @@ export function ThemesView({ api }: ThemesViewProps) {
         open={Boolean(editingTheme)}
         onClose={() => setEditingTheme(null)}
         title={
-          editingTheme ? `Live Customizer: ${editingTheme.name}` : 'Customize Theme'
+          editingTheme
+            ? `${t.themesCustomizerTitle}: ${editingTheme.name}`
+            : t.themesCustomize
         }
         size="min(1440px, 96vw)"
         styles={{ body: { padding: 0, overflow: 'hidden' } }}
@@ -1352,7 +1358,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               onConfirm={() => void handleResetTheme()}
             >
               <Button size="small" icon={<UndoOutlined />} disabled={savingDraft}>
-                Reset
+                {t.themesReset}
               </Button>
             </Popconfirm>
           ) : null
@@ -1360,13 +1366,13 @@ export function ThemesView({ api }: ThemesViewProps) {
         footer={
           editingTheme ? (
             <div className="flex items-center justify-end gap-2">
-              <Button onClick={() => setEditingTheme(null)}>Cancel</Button>
+              <Button onClick={() => setEditingTheme(null)}>{t.themesCancel}</Button>
               {data?.activeThemeId !== editingTheme.id ? (
                 <Button
                   loading={savingDraft}
                   onClick={() => void handleSaveDraft(false)}
                 >
-                  Save Draft
+                  {t.themesSaveDraft}
                 </Button>
               ) : null}
               <Button
@@ -1377,8 +1383,8 @@ export function ThemesView({ api }: ThemesViewProps) {
                 }
               >
                 {data?.activeThemeId !== editingTheme.id
-                  ? 'Activate & Save'
-                  : 'Save & Apply'}
+                  ? t.themesActivateAndSave
+                  : t.themesSaveAndApply}
               </Button>
             </div>
           ) : null
@@ -1399,7 +1405,7 @@ export function ThemesView({ api }: ThemesViewProps) {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Primary Accent
+                  {t.themesPrimaryAccent}
                 </Typography.Text>
                 <ColorPicker
                   showText
@@ -1414,7 +1420,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               </div>
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Canvas
+                  {t.themesCanvas}
                 </Typography.Text>
                 <ColorPicker
                   showText
@@ -1429,7 +1435,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               </div>
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Surface
+                  {t.themesSurface}
                 </Typography.Text>
                 <ColorPicker
                   showText
@@ -1447,7 +1453,7 @@ export function ThemesView({ api }: ThemesViewProps) {
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <Typography.Text className="text-xs font-medium">
-                  Corner Radius
+                  {t.themesCornerRadius}
                 </Typography.Text>
                 <Typography.Text type="secondary" className="font-mono text-xs">
                   {draft.radius ?? editingTheme.tokens.radius}px
@@ -1466,7 +1472,7 @@ export function ThemesView({ api }: ThemesViewProps) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Font Pairing
+                  {t.themesFontPairing}
                 </Typography.Text>
                 <Select
                   className="w-full"
@@ -1479,7 +1485,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               </div>
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Color Mode
+                  {t.themesColorMode}
                 </Typography.Text>
                 <Select
                   className="w-full"
@@ -1513,7 +1519,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               </div>
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Header Style
+                  {t.themesHeaderStyle}
                 </Typography.Text>
                 <Select
                   className="w-full"
@@ -1526,7 +1532,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               </div>
               <div>
                 <Typography.Text className="mb-1 block text-xs font-medium">
-                  Card Style
+                  {t.themesCardStyle}
                 </Typography.Text>
                 <Select
                   className="w-full"
@@ -1541,7 +1547,7 @@ export function ThemesView({ api }: ThemesViewProps) {
 
             <div>
               <Typography.Text className="mb-1 block text-xs font-medium">
-                Hero Layout
+                {t.themesHeroLayout}
               </Typography.Text>
               <Select
                 className="w-full"
@@ -1555,7 +1561,7 @@ export function ThemesView({ api }: ThemesViewProps) {
 
             <div>
               <Typography.Text className="mb-1 block text-xs font-medium">
-                Section Structure / Layout
+                {t.themesSectionLayout}
               </Typography.Text>
               <Select
                 className="w-full"
@@ -1574,7 +1580,7 @@ export function ThemesView({ api }: ThemesViewProps) {
             {editingTheme.settings && editingTheme.settings.length > 0 ? (
               <div className="space-y-3 border-t border-border pt-4">
                 <Typography.Text strong className="block text-sm">
-                  Theme Settings
+                  {t.themesSettingsTitle}
                 </Typography.Text>
                 {editingTheme.settings.map((setting) => {
                   const currentValue =
@@ -1658,15 +1664,15 @@ export function ThemesView({ api }: ThemesViewProps) {
                     color={customizerSyncReady ? 'success' : 'warning'}
                     className="m-0"
                   >
-                    {customizerSyncReady ? 'Live Sync' : 'Connecting...'}
+                    {customizerSyncReady ? t.themesLiveSync : t.themesConnecting}
                   </Tag>
                   <Segmented
                     size="small"
                     value={customizerPath}
                     onChange={(val) => setCustomizerPath(val as '/' | '/posts')}
                     options={[
-                      { label: 'Home /', value: '/' },
-                      { label: 'Blog /posts', value: '/posts' },
+                      { label: t.themesHomeRoute, value: '/' },
+                      { label: t.themesBlogRoute, value: '/posts' },
                     ]}
                   />
                 </Space>
@@ -1678,9 +1684,9 @@ export function ThemesView({ api }: ThemesViewProps) {
                       setCustomizerViewport(val as 'desktop' | 'tablet' | 'mobile')
                     }
                     options={[
-                      { label: 'Desktop', value: 'desktop' },
-                      { label: 'Tablet', value: 'tablet' },
-                      { label: 'Mobile', value: 'mobile' },
+                      { label: t.themesDesktop, value: 'desktop' },
+                      { label: t.themesTablet, value: 'tablet' },
+                      { label: t.themesMobile, value: 'mobile' },
                     ]}
                   />
                   <Button
@@ -1710,7 +1716,7 @@ export function ThemesView({ api }: ThemesViewProps) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open Tab ↗
+                    {t.themesOpenTab}
                   </Button>
                 </Space>
               </div>
@@ -1745,8 +1751,8 @@ export function ThemesView({ api }: ThemesViewProps) {
       <Modal
         open={importOpen}
         onCancel={() => setImportOpen(false)}
-        title="Import Theme Preset JSON"
-        okText="Import Preset"
+        title={t.themesImportTitle}
+        okText={t.themesImportOk}
         confirmLoading={importing}
         onOk={() => void handleImportSubmit()}
         destroyOnHidden
@@ -1755,7 +1761,7 @@ export function ThemesView({ api }: ThemesViewProps) {
           <Alert
             type="info"
             showIcon
-            title="Paste a JSON preset exported from rvcms Themes or select a .json file."
+            title={t.themesImportInfo}
           />
           <div>
             <input
@@ -1770,7 +1776,7 @@ export function ThemesView({ api }: ThemesViewProps) {
               icon={<ImportOutlined />}
               onClick={() => fileInputRef.current?.click()}
             >
-              Choose JSON File
+              {t.themesImportChooseFile}
             </Button>
           </div>
           <Input.TextArea
@@ -1782,7 +1788,7 @@ export function ThemesView({ api }: ThemesViewProps) {
           />
           <div className="flex items-center justify-between">
             <Typography.Text className="text-xs">
-              Activate theme immediately after import
+              {t.themesImportActivateLabel}
             </Typography.Text>
             <Switch checked={importActivate} onChange={setImportActivate} />
           </div>
@@ -1796,11 +1802,11 @@ export function ThemesView({ api }: ThemesViewProps) {
         title={
           <Space>
             <ThunderboltOutlined />
-            <span>AI Theme Designer</span>
+            <span>{t.themesAiModalTitle}</span>
             {aiModel ? <Tag className="m-0 font-mono text-[10px]">{aiModel}</Tag> : null}
           </Space>
         }
-        okText="Generate Theme"
+        okText={t.themesAiGenerate}
         confirmLoading={aiGenerating}
         onOk={() => void handleAiDesignSubmit()}
         destroyOnHidden
@@ -1809,7 +1815,7 @@ export function ThemesView({ api }: ThemesViewProps) {
           <Alert
             type="info"
             showIcon
-            title="Describe your brand personality and AI will propose colors, typography, header, hero, and section layout directly inside the Customizer."
+            title={t.themesAiInfo}
           />
           <div className="flex flex-wrap gap-1.5">
             {[

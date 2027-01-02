@@ -205,6 +205,73 @@ export class MediaService {
     }
   }
 
+  async getStorageUsage(): Promise<{ totalBytes: number; assetCount: number }> {
+    let totalBytes = 0;
+    let assetCount = 0;
+    let page = 1;
+    const limit = 500;
+    while (true) {
+      const res = await this.cms.db.find('media', {
+        page,
+        limit,
+        sort: [],
+      });
+      assetCount = res.totalDocs;
+      for (const doc of res.docs) {
+        const size = Number(doc.size ?? 0);
+        if (Number.isFinite(size) && size > 0) {
+          totalBytes += size;
+        }
+      }
+      if (!res.hasNextPage || res.docs.length === 0) break;
+      page += 1;
+    }
+    return { totalBytes, assetCount };
+  }
+
+  private async assertStorageQuota(
+    params: { filename: string; contentType: string; incomingBytes: number },
+    options?: OperationOptions,
+  ): Promise<void> {
+    const mediaCfg = this.cms.config.media;
+    if (!mediaCfg || (!mediaCfg.maxTotalBytes && !mediaCfg.checkQuota)) {
+      return;
+    }
+    const { totalBytes, assetCount } = await this.getStorageUsage();
+    const projectedBytes = totalBytes + Math.max(0, params.incomingBytes);
+
+    if (
+      typeof mediaCfg.maxTotalBytes === 'number' &&
+      Number.isFinite(mediaCfg.maxTotalBytes) &&
+      mediaCfg.maxTotalBytes > 0 &&
+      projectedBytes > mediaCfg.maxTotalBytes
+    ) {
+      throw new RVCMSError(
+        `Storage quota exceeded (${projectedBytes} / ${mediaCfg.maxTotalBytes} bytes).`,
+        'STORAGE_QUOTA_EXCEEDED',
+        413,
+      );
+    }
+
+    if (mediaCfg.checkQuota) {
+      const res = await mediaCfg.checkQuota({
+        incomingBytes: params.incomingBytes,
+        currentBytes: totalBytes,
+        currentAssetCount: assetCount,
+        filename: params.filename,
+        contentType: params.contentType,
+        req: options?.req ?? { user: null },
+      });
+      if (res && res.allowed === false) {
+        throw new RVCMSError(
+          res.reason || 'Storage quota exceeded.',
+          'STORAGE_QUOTA_EXCEEDED',
+          413,
+        );
+      }
+    }
+  }
+
   async upload(
     input: MediaUploadInput,
     options?: OperationOptions,
@@ -218,7 +285,10 @@ export class MediaService {
     });
 
     const computedSize = input.size ?? getBodySize(input.body) ?? 0;
-    const maxSize = input.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
+    const maxSize =
+      input.maxFileSize ??
+      this.cms.config.media?.maxFileSize ??
+      DEFAULT_MAX_FILE_SIZE;
     if (computedSize > maxSize) {
       throw new ValidationError([
         {
@@ -227,6 +297,15 @@ export class MediaService {
         },
       ]);
     }
+
+    await this.assertStorageQuota(
+      {
+        filename: input.filename,
+        contentType,
+        incomingBytes: computedSize,
+      },
+      options,
+    );
 
     const key = generateStorageKey(input.filename, input.folder);
     const stored = await storage.upload({
@@ -287,7 +366,10 @@ export class MediaService {
       allowDangerousMimeTypes: input.allowDangerousMimeTypes,
     });
 
-    const maxSize = input.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
+    const maxSize =
+      input.maxFileSize ??
+      this.cms.config.media?.maxFileSize ??
+      DEFAULT_MAX_FILE_SIZE;
     if (input.size !== undefined && input.size > maxSize) {
       throw new ValidationError([
         {
@@ -296,6 +378,15 @@ export class MediaService {
         },
       ]);
     }
+
+    await this.assertStorageQuota(
+      {
+        filename: input.filename,
+        contentType,
+        incomingBytes: input.size ?? 0,
+      },
+      options,
+    );
 
     const key = generateStorageKey(input.filename, input.folder);
     return storage.getPresignedUploadUrl({
@@ -314,6 +405,14 @@ export class MediaService {
     ensureSafeKey(input.key);
 
     const storage = this.cms.storage;
+    await this.assertStorageQuota(
+      {
+        filename: input.filename,
+        contentType: input.contentType,
+        incomingBytes: input.size,
+      },
+      options,
+    );
     const exists = await storage.exists(input.key);
     if (!exists) {
       throw new NotFoundError(

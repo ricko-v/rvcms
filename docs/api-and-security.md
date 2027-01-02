@@ -237,6 +237,35 @@ await cms.updateAdminAppearance({ resetCustomization: true }, reqCtx);
 
 All color fields require valid hex codes (`#rgb` or `#rrggbb`), `borderRadius` must be an integer in `0..20`, and `brandLogo` only accepts relative `/` paths (not `//` or `/\`) or `http(s)://` URLs.
 
+## Multi-Tenant Route Handlers & Media Quotas (`v0.5.0`)
+
+### Request-Aware Multi-Tenant Routing (`@rvcms/next`)
+
+Pass a request-aware factory to `createRVCMSRouteHandlers()` to isolate databases, storage prefixes, or themes per tenant (e.g. by subdomain, header, or host):
+
+```ts
+export const { GET, POST, PATCH, PUT, DELETE } = createRVCMSRouteHandlers(
+  async (request: Request) => resolveTenantCMS(request),
+);
+```
+
+### Media Storage Quotas (`@rvcms/core`)
+
+Configure upload caps and custom quota hooks directly on `defineConfig()`:
+
+```ts
+media: {
+  maxFileSize: 10 * 1024 * 1024,       // 10 MB per file
+  maxTotalBytes: 500 * 1024 * 1024,    // 500 MB per instance/tenant
+  checkQuota: async ({ incomingBytes, currentBytes, currentAssetCount, filename, contentType, req }) => {
+    // Return { allowed: false, reason: '...' } to block with 413 STORAGE_QUOTA_EXCEEDED
+    return { allowed: currentBytes + incomingBytes <= 500 * 1024 * 1024 };
+  },
+}
+```
+
+Quotas are enforced across `upload()`, `requestPresignedUpload()`, and `confirmPresignedUpload()` (`413 STORAGE_QUOTA_EXCEEDED`), and current usage can be queried with `await cms.media.getStorageUsage()`.
+
 ## Rate Limiting, CSRF & Security Hardening
 
 Configure directly on `createRVCMSRouteHandlers`:

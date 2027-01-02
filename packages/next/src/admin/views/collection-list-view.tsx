@@ -48,6 +48,11 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  localizeCollectionLabel,
+  localizeFieldColumnLabel,
+  useAdminUiPrefs,
+} from '../lib/admin-ui-prefs.js';
 import type { RVCMSApiClient } from '../lib/api-client.js';
 
 interface SavedCollectionView {
@@ -104,6 +109,7 @@ export function CollectionListView({
   const canUpdate = permissions?.update ?? true;
   const canDelete = permissions?.delete ?? true;
   const { message } = App.useApp();
+  const { locale, t } = useAdminUiPrefs();
   const [docs, setDocs] = useState<BaseDocument[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -614,7 +620,7 @@ export function CollectionListView({
   const columns: ColumnsType<BaseDocument> = displayColumnNames.map((name) => {
     const def = collection.fields.find((f) => f.name === name);
     return {
-      title: def?.label ?? name,
+      title: localizeFieldColumnLabel(name, def?.label ?? name, locale),
       dataIndex: name,
       key: name,
       sorter: true,
@@ -641,7 +647,7 @@ export function CollectionListView({
               </button>
               {isHomepageDoc(record) && (
                 <Tag color="green" className="m-0 text-[10px]">
-                  Homepage
+                  {t.colHomepage}
                 </Tag>
               )}
             </Space>
@@ -654,32 +660,32 @@ export function CollectionListView({
 
   if (collection.drafts && !inTrash) {
     columns.push({
-      title: 'Status',
+      title: t.colStatus,
       dataIndex: 'status',
       key: 'status',
       width: 130,
       render: (status: unknown, record: BaseDocument) => {
         if (status === 'published') {
-          return <Tag color="success">Published</Tag>;
+          return <Tag color="success">{t.colPublished}</Tag>;
         }
         if (typeof record.scheduledPublishAt === 'string' && record.scheduledPublishAt) {
           return (
             <Tag
               color="processing"
-              title={`Scheduled for ${new Date(record.scheduledPublishAt).toLocaleString()}`}
+              title={`${t.colScheduled}: ${new Date(record.scheduledPublishAt).toLocaleString()}`}
             >
-              Scheduled
+              {t.colScheduled}
             </Tag>
           );
         }
-        return <Tag color="default">Draft</Tag>;
+        return <Tag color="default">{t.colDraft}</Tag>;
       },
     });
   }
 
   if (inTrash) {
     columns.push({
-      title: 'Deleted At',
+      title: t.colDeletedAt,
       dataIndex: 'deletedAt',
       key: 'deletedAt',
       width: 190,
@@ -689,7 +695,7 @@ export function CollectionListView({
   }
 
   columns.push({
-    title: 'Actions',
+    title: t.colActions,
     key: 'actions',
     width: inTrash
       ? 160
@@ -712,13 +718,13 @@ export function CollectionListView({
               icon={<UndoOutlined />}
               onClick={() => void handleRestore(record.id)}
             >
-              Restore
+              {t.colRestore}
             </Button>
           )}
           {canDelete && (
             <Popconfirm
               title="Permanently delete this document? This cannot be undone."
-              okText="Delete Permanently"
+              okText={t.colDeletePermanently}
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleDelete(record.id, true)}
             >
@@ -757,7 +763,7 @@ export function CollectionListView({
           <Button
             size="small"
             type="text"
-            title="Edit"
+            title={t.colEdit}
             icon={<EditOutlined />}
             onClick={() =>
               onNavigate(`/collections/${collection.slug}/${record.id}`)
@@ -767,7 +773,7 @@ export function CollectionListView({
             <Button
               size="small"
               type="text"
-              title="Duplicate"
+              title={t.colDuplicate}
               icon={<CopyOutlined />}
               onClick={() => void handleDuplicate(record.id)}
             />
@@ -779,7 +785,7 @@ export function CollectionListView({
                   ? 'Move this document to Trash?'
                   : 'Delete this document?'
               }
-              okText={collection.softDelete ? 'Move to Trash' : 'Delete'}
+              okText={collection.softDelete ? t.colTrash : t.colDelete}
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleDelete(record.id)}
             >
@@ -791,12 +797,25 @@ export function CollectionListView({
     },
   });
 
+  const collectionHeading = localizeCollectionLabel(
+    collection.slug,
+    collection.pluralLabel ?? collection.label ?? collection.slug,
+    locale,
+    false,
+  );
+  const collectionSingular = localizeCollectionLabel(
+    collection.slug,
+    collection.label ?? collection.slug,
+    locale,
+    true,
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Typography.Title level={3} className="!mb-0.5 !tracking-tight">
-            {collection.pluralLabel ?? collection.label ?? collection.slug}
+            {collectionHeading}
           </Typography.Title>
           {collection.description && (
             <Typography.Text type="secondary">
@@ -814,13 +833,13 @@ export function CollectionListView({
                   icon={<CheckOutlined />}
                   onClick={() => void handleBulkStatus('published')}
                 >
-                  Publish ({selectedRowKeys.length})
+                  {t.colPublish} ({selectedRowKeys.length})
                 </Button>
                 <Button
                   icon={<RollbackOutlined />}
                   onClick={() => void handleBulkStatus('draft')}
                 >
-                  Set Draft ({selectedRowKeys.length})
+                  {t.colSetDraft} ({selectedRowKeys.length})
                 </Button>
               </>
             )}
@@ -829,7 +848,7 @@ export function CollectionListView({
               icon={<UndoOutlined />}
               onClick={() => void handleBulkRestore()}
             >
-              Restore ({selectedRowKeys.length})
+              {t.colRestore} ({selectedRowKeys.length})
             </Button>
           )}
           {canDelete && selectedRowKeys.length > 0 && (
@@ -843,16 +862,16 @@ export function CollectionListView({
               }
               okText={
                 inTrash
-                  ? 'Delete Permanently'
+                  ? t.colDeletePermanently
                   : collection.softDelete
-                    ? 'Move to Trash'
-                    : 'Delete All'
+                    ? t.colTrash
+                    : t.colDelete
               }
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleBulkDelete(inTrash)}
             >
               <Button danger icon={<DeleteOutlined />}>
-                {inTrash ? 'Delete Permanently' : 'Delete'} ({selectedRowKeys.length})
+                {inTrash ? t.colDeletePermanently : t.colDelete} ({selectedRowKeys.length})
               </Button>
             </Popconfirm>
           )}
@@ -862,7 +881,7 @@ export function CollectionListView({
                 items: [
                   {
                     key: 'json',
-                    label: 'Export JSON',
+                    label: `${t.colExport} JSON`,
                     onClick: () => {
                       window.open(
                         api.getExportUrl(collection.slug, 'json', {
@@ -876,7 +895,7 @@ export function CollectionListView({
                   },
                   {
                     key: 'csv',
-                    label: 'Export CSV',
+                    label: `${t.colExport} CSV`,
                     onClick: () => {
                       window.open(
                         api.getExportUrl(collection.slug, 'csv', {
@@ -891,7 +910,7 @@ export function CollectionListView({
                 ],
               }}
             >
-              <Button icon={<DownloadOutlined />}>Export</Button>
+              <Button icon={<DownloadOutlined />}>{t.colExport}</Button>
             </Dropdown>
           )}
           {!inTrash && canCreate && (
@@ -904,7 +923,7 @@ export function CollectionListView({
                 setImportOpen(true);
               }}
             >
-              Import
+              {t.colImport}
             </Button>
           )}
           {!inTrash && canCreate && (
@@ -913,7 +932,7 @@ export function CollectionListView({
               icon={<PlusOutlined />}
               onClick={() => onNavigate(`/collections/${collection.slug}/new`)}
             >
-              Create {collection.label ?? collection.slug}
+              {t.colCreatePrefix} {collectionSingular}
             </Button>
           )}
         </Space>
@@ -923,7 +942,7 @@ export function CollectionListView({
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          placeholder="Search documents..."
+          placeholder={t.colSearchPlaceholder}
           value={search}
           onChange={(e) => {
             setPage(1);
@@ -941,12 +960,12 @@ export function CollectionListView({
                 setViewMode(val as 'active' | 'trash');
               }}
               options={[
-                { label: 'Active', value: 'active' },
+                { label: t.colActive, value: 'active' },
                 {
                   label: (
                     <span className="inline-flex items-center gap-1.5">
                       <DeleteOutlined />
-                      Trash
+                      {t.colTrash}
                     </span>
                   ),
                   value: 'trash',
@@ -962,9 +981,9 @@ export function CollectionListView({
                 setStatusFilter(val as DocumentStatus | 'all');
               }}
               options={[
-                { label: 'All', value: 'all' },
-                { label: 'Published', value: 'published' },
-                { label: 'Draft', value: 'draft' },
+                { label: t.colAll, value: 'all' },
+                { label: t.colPublished, value: 'published' },
+                { label: t.colDraft, value: 'draft' },
               ]}
             />
           )}
@@ -973,13 +992,13 @@ export function CollectionListView({
             placement="bottomRight"
             title={
               <div className="flex items-center justify-between gap-4">
-                <span className="text-xs font-semibold">Visible Columns</span>
+                <span className="text-xs font-semibold">{t.colVisibleColumns}</span>
                 <button
                   type="button"
                   onClick={() => updateVisibleColumns(defaultColumnNames)}
                   className="text-xs font-normal text-primary hover:underline"
                 >
-                  Reset
+                  {t.colReset}
                 </button>
               </div>
             }
@@ -999,14 +1018,14 @@ export function CollectionListView({
                         updateVisibleColumns(next);
                       }}
                     >
-                      {col.label}
+                      {localizeFieldColumnLabel(col.name, col.label, locale)}
                     </Checkbox>
                   );
                 })}
               </div>
             }
           >
-            <Button icon={<SettingOutlined />}>Columns</Button>
+            <Button icon={<SettingOutlined />}>{t.colColumns}</Button>
           </Popover>
           <Button
             icon={<StarOutlined />}
@@ -1015,7 +1034,7 @@ export function CollectionListView({
               setSaveViewOpen(true);
             }}
           >
-            Save View
+            {t.colSaveView}
           </Button>
           {!inTrash && (
             <Segmented
@@ -1024,12 +1043,12 @@ export function CollectionListView({
                 handleLayoutChange(val as 'table' | 'grid' | 'kanban')
               }
               options={[
-                { label: 'Table', value: 'table', icon: <TableOutlined /> },
-                { label: 'Grid', value: 'grid', icon: <AppstoreOutlined /> },
+                { label: t.colTable, value: 'table', icon: <TableOutlined /> },
+                { label: t.colGrid, value: 'grid', icon: <AppstoreOutlined /> },
                 ...(groupableFields.length > 0
                   ? [
                       {
-                        label: 'Kanban',
+                        label: t.colKanban,
                         value: 'kanban',
                         icon: <ProjectOutlined />,
                       },
@@ -1043,7 +1062,7 @@ export function CollectionListView({
 
       {!inTrash && layoutMode === 'kanban' && groupableFields.length > 1 && (
         <div className="flex items-center gap-2 text-xs">
-          <span className="opacity-65">Group by:</span>
+          <span className="opacity-65">{t.colGroupBy}</span>
           <Select
             size="small"
             className="min-w-[160px]"
@@ -1060,7 +1079,7 @@ export function CollectionListView({
       {savedViews.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[11px] font-medium uppercase tracking-wider opacity-50">
-            Views:
+            {t.colViews}
           </span>
           {savedViews.map((view) => (
             <Tag
@@ -1086,7 +1105,7 @@ export function CollectionListView({
           </div>
         ) : docs.length === 0 ? (
           <Card className="border-border">
-            <Empty description="No documents found" />
+            <Empty description={t.colNoDocs} />
           </Card>
         ) : (
           <div className="space-y-4">

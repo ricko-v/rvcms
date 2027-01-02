@@ -1104,4 +1104,49 @@ describe('aiAssistantPlugin', () => {
 
     await cms.close();
   });
+
+  it('enforces checkQuota (429) and reports successful calls via onUsage', async () => {
+    let calls = 0;
+    const metered: Array<{ action: string; provider: string; model: string }> = [];
+    const plugin = aiAssistantPlugin({
+      provider: 'custom',
+      model: 'mock-meter-1',
+      complete: async () => JSON.stringify({ excerpt: 'Metered summary.' }),
+      checkQuota: () => {
+        calls += 1;
+        if (calls > 1) {
+          return { allowed: false, reason: 'Monthly AI quota exhausted.' };
+        }
+        return { allowed: true };
+      },
+      onUsage: ({ action, provider, model }) => {
+        metered.push({ action, provider, model });
+      },
+    });
+    const cms = createRVCMS(
+      defineConfig({ db: new MemoryDatabaseAdapter(), plugins: [plugin] }),
+    );
+    await cms.init();
+
+    const route = plugin.routes!.find((r) => r.path === '/summarize')!;
+    const okRes = await route.handler(
+      makeRouteCtx(cms, 'POST', '/summarize', { content: 'Hello world.' }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(metered).toEqual([
+      { action: 'summarize', provider: 'custom', model: 'mock-meter-1' },
+    ]);
+
+    await expect(
+      route.handler(
+        makeRouteCtx(cms, 'POST', '/summarize', { content: 'Second call.' }),
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 429,
+      message: 'Monthly AI quota exhausted.',
+    });
+    expect(metered).toHaveLength(1);
+
+    await cms.close();
+  });
 });

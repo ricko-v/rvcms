@@ -34,6 +34,34 @@ export interface AiCompletionRequest {
   maxOutputTokens?: number;
 }
 
+export type AiQuotaAction =
+  | 'generate-seo'
+  | 'summarize'
+  | 'translate'
+  | 'generate-content'
+  | 'generate-blocks'
+  | 'generate-theme'
+  | 'generate-schema';
+
+export interface AiQuotaCheckContext {
+  cms: import('../engine/rvcms.js').RVCMS;
+  req: RequestContext;
+  action: AiQuotaAction;
+}
+
+export interface AiQuotaCheckResult {
+  allowed: boolean;
+  reason?: string;
+}
+
+export interface AiUsageHookContext {
+  cms: import('../engine/rvcms.js').RVCMS;
+  req: RequestContext;
+  action: AiQuotaAction;
+  provider: string;
+  model: string;
+}
+
 export interface AiAssistantPluginOptions {
   provider?: AiProviderKind;
   geminiApiKey?: string;
@@ -55,6 +83,17 @@ export interface AiAssistantPluginOptions {
    * Defaults to `['admin', 'editor', 'author']` (denying `viewer` / read-only users).
    */
   allowedRoles?: UserRole[];
+  /**
+   * Optional async quota guard (e.g. enforce monthly per-tenant AI allowances in SaaS).
+   * Return `{ allowed: false, reason }` to reject with HTTP 429 `TOO_MANY_REQUESTS`.
+   */
+  checkQuota?: (
+    ctx: AiQuotaCheckContext,
+  ) => Promise<AiQuotaCheckResult | void> | AiQuotaCheckResult | void;
+  /**
+   * Optional usage metering callback invoked after each successful AI generation.
+   */
+  onUsage?: (ctx: AiUsageHookContext) => Promise<void> | void;
 }
 
 export interface AiStatusResult {
@@ -918,6 +957,38 @@ export function aiAssistantPlugin(
       );
     }
   };
+  const enforceQuota = async (
+    cms: import('../engine/rvcms.js').RVCMS,
+    req: RequestContext,
+    action: AiQuotaAction,
+  ): Promise<void> => {
+    if (!options.checkQuota) return;
+    const res = await options.checkQuota({ cms, req, action });
+    if (res && res.allowed === false) {
+      throw new TooManyRequestsError(
+        res.reason || 'AI usage quota exceeded. Please upgrade your plan.',
+      );
+    }
+  };
+  const recordUsage = async (
+    cms: import('../engine/rvcms.js').RVCMS,
+    req: RequestContext,
+    action: AiQuotaAction,
+    provider: { kind: string; model: string },
+  ): Promise<void> => {
+    if (!options.onUsage) return;
+    try {
+      await options.onUsage({
+        cms,
+        req,
+        action,
+        provider: provider.kind,
+        model: provider.model,
+      });
+    } catch {
+      // Usage metering errors must never break the user-facing response
+    }
+  };
   const sanitizeUpstreamError = (raw: string): string =>
     raw
       .replace(/AIza[0-9A-Za-z_-]+/g, '[REDACTED]')
@@ -1204,9 +1275,10 @@ export function aiAssistantPlugin(
         path: '/generate-seo',
         summary: 'Generate metaTitle and metaDescription from document content',
         requireAuth: true,
-        handler: async ({ request, req }) => {
+        handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'generate-seo');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1267,6 +1339,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'generate-seo', provider);
           return Response.json(result);
         },
       },
@@ -1275,9 +1348,10 @@ export function aiAssistantPlugin(
         path: '/summarize',
         summary: 'Summarize document content into a concise excerpt',
         requireAuth: true,
-        handler: async ({ request, req }) => {
+        handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'summarize');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1339,6 +1413,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'summarize', provider);
           return Response.json(result);
         },
       },
@@ -1347,9 +1422,10 @@ export function aiAssistantPlugin(
         path: '/generate-content',
         summary: 'Generate, outline, expand, or polish rich-text content as TipTap JSON',
         requireAuth: true,
-        handler: async ({ request, req }) => {
+        handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'generate-content');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1510,6 +1586,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'generate-content', provider);
           return Response.json(result);
         },
       },
@@ -1518,9 +1595,10 @@ export function aiAssistantPlugin(
         path: '/translate',
         summary: 'Translate localized text and rich-text fields between languages',
         requireAuth: true,
-        handler: async ({ request, req }) => {
+        handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'translate');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1698,6 +1776,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'translate', provider);
           return Response.json(result);
         },
       },
@@ -1709,6 +1788,7 @@ export function aiAssistantPlugin(
         handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'generate-blocks');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1855,6 +1935,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'generate-blocks', provider);
           return Response.json(result);
         },
       },
@@ -1866,6 +1947,7 @@ export function aiAssistantPlugin(
         handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'generate-theme');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -1963,6 +2045,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'generate-theme', provider);
           return Response.json(result);
         },
       },
@@ -1974,6 +2057,7 @@ export function aiAssistantPlugin(
         handler: async ({ cms, request, req }) => {
           assertAllowedRole(req);
           checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'generate-schema');
           const provider = requireProvider();
           const body = await readJsonPayload(request);
 
@@ -2096,6 +2180,7 @@ export function aiAssistantPlugin(
             provider: provider.kind,
             model: provider.model,
           };
+          await recordUsage(cms, req, 'generate-schema', provider);
           return Response.json(result);
         },
       },

@@ -11,13 +11,20 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  buildWhatsAppUrl,
   RVCMSBlockRenderer,
   RVCMSThemeShell,
   getThemeHtmlProps,
+  resolveSiteNavLinks,
   resolveSiteThemeForRequest,
   safeThemeHref,
   safeThemeMediaUrl,
+  sanitizeGaMeasurementId,
+  sanitizeMetaPixelId,
+  sanitizeSocialLinks,
+  sanitizeWhatsAppNumber,
 } from '../src/themes/index.js';
+import { shouldAutoCompressImage } from '../src/admin/lib/auto-optimize-image.js';
 import { isVisualEditingMessage } from '../src/visual-editing/protocol.js';
 
 describe('@rvcms/next/themes', () => {
@@ -100,6 +107,23 @@ describe('@rvcms/next/themes', () => {
     );
     expect(shellNoToggle).not.toContain('rv-scheme-toggle');
 
+    const shellWithNav = renderToStaticMarkup(
+      createElement(RVCMSThemeShell, {
+        theme: resolveSiteTheme(DEFAULT_SITE_THEMES[0]!),
+        siteName: 'Demo',
+        navLinks: [
+          { label: 'Beranda', href: '/' },
+          { label: 'Artikel', href: '/posts' },
+          { label: 'Docs', href: 'https://example.com', openInNewTab: true },
+        ],
+        enableVisualEditing: false,
+        children: createElement('div', null, 'Body'),
+      }),
+    );
+    expect(shellWithNav).toContain('href="/posts"');
+    expect(shellWithNav).toContain('target="_blank"');
+    expect(shellWithNav).toContain('rel="noopener noreferrer"');
+
     const writerDef = defineTheme({
       id: 'custom-writer',
       name: 'Custom Writer',
@@ -156,6 +180,59 @@ describe('@rvcms/next/themes', () => {
     expect(themesCss).toContain('[data-rv-user-scheme="dark"]');
     expect(themesCss).toContain('[data-rv-user-scheme="light"]');
     expect(themesCss).toContain('.rv-scheme-toggle');
+    expect(themesCss).toContain('.rv-whatsapp-fab');
+    expect(themesCss).toContain('.rv-footer-socials');
+  });
+
+  it('sanitizes WhatsApp, social links, analytics IDs, and auto-compress predicates', () => {
+    expect(sanitizeWhatsAppNumber('0812-3456-7890')).toBe('6281234567890');
+    expect(sanitizeWhatsAppNumber('+62 812 345 6789')).toBe('628123456789');
+    expect(sanitizeWhatsAppNumber('abc')).toBeNull();
+    expect(buildWhatsAppUrl('081234567890', 'Halo Kak!')).toBe(
+      'https://wa.me/6281234567890?text=Halo%20Kak!',
+    );
+
+    const socials = sanitizeSocialLinks({
+      instagram: '@mybrand',
+      tiktok: '@mybrand',
+      linkedin: 'javascript:alert(1)',
+      youtube: 'https://youtube.com/@mybrand',
+      email: 'hello@mybrand.com',
+    });
+    expect(socials).toEqual([
+      { kind: 'instagram', label: 'Instagram', href: 'https://instagram.com/mybrand' },
+      { kind: 'tiktok', label: 'TikTok', href: 'https://tiktok.com/@mybrand' },
+      { kind: 'youtube', label: 'YouTube', href: 'https://youtube.com/@mybrand' },
+      { kind: 'email', label: 'Email', href: 'mailto:hello@mybrand.com' },
+    ]);
+
+    expect(sanitizeGaMeasurementId('g-abc12345')).toBe('G-ABC12345');
+    expect(sanitizeGaMeasurementId("G-1234');alert(1)//")).toBeNull();
+    expect(sanitizeMetaPixelId('123456789012345')).toBe('123456789012345');
+    expect(sanitizeMetaPixelId('1234<script>')).toBeNull();
+
+    const shellHtml = renderToStaticMarkup(
+      createElement(RVCMSThemeShell, {
+        theme: resolveSiteTheme(DEFAULT_SITE_THEMES[0]!),
+        siteName: 'Demo',
+        whatsappNumber: '081234567890',
+        whatsappMessage: 'Hi!',
+        socialLinks: { instagram: '@demo', email: 'hi@demo.com' },
+        enableVisualEditing: false,
+        children: createElement('div', null, 'Body'),
+      }),
+    );
+    expect(shellHtml).toContain('rv-whatsapp-fab');
+    expect(shellHtml).toContain('https://wa.me/6281234567890?text=Hi!');
+    expect(shellHtml).toContain('rv-footer-socials');
+    expect(shellHtml).toContain('https://instagram.com/demo');
+    expect(shellHtml).toContain('mailto:hi@demo.com');
+
+    expect(shouldAutoCompressImage({ type: 'image/jpeg', size: 2_000_000 })).toBe(true);
+    expect(shouldAutoCompressImage({ type: 'image/png', size: 1_800_000 })).toBe(true);
+    expect(shouldAutoCompressImage({ type: 'image/webp', size: 500_000 })).toBe(false);
+    expect(shouldAutoCompressImage({ type: 'image/svg+xml', size: 2_000_000 })).toBe(false);
+    expect(shouldAutoCompressImage({ type: 'application/pdf', size: 5_000_000 })).toBe(false);
   });
 
   it('renders all 12 standard blocks, sanitizes unsafe URLs, and supports Level-2 overrides', () => {
@@ -590,5 +667,64 @@ describe('@rvcms/next/themes', () => {
         },
       }),
     ).toBe(false);
+  });
+
+  it('resolves frontend menus into sanitized navLinks via resolveSiteNavLinks()', async () => {
+    const cms = await createRVCMS({
+      db: new MemoryDatabaseAdapter(),
+    });
+    const admin = await cms.auth.setupFirstAdmin({
+      email: 'nav-admin@rvcms.dev',
+      password: 'Password123!',
+      name: 'Admin',
+    });
+    const req = { user: admin.user, overrideAccess: true };
+    await cms.create(
+      'menus',
+      {
+        name: 'Main Navbar',
+        slug: 'main-navbar',
+        location: 'frontend',
+        active: true,
+        items: [
+          { id: 'home', label: 'Beranda', type: 'custom', target: '/', order: 0 },
+          { id: 'posts', label: 'Artikel', type: 'collection', target: 'posts', order: 1 },
+          {
+            id: 'grp',
+            label: 'Lainnya',
+            type: 'group',
+            order: 2,
+            children: [
+              { id: 'about', label: 'Tentang', type: 'custom', target: '/about', order: 0 },
+              {
+                id: 'ext',
+                label: 'Docs',
+                type: 'custom',
+                target: 'https://example.com',
+                openInNewTab: true,
+                order: 1,
+              },
+              {
+                id: 'bad',
+                label: 'Bad',
+                type: 'custom',
+                target: 'javascript:alert(1)',
+                order: 2,
+              },
+            ],
+          },
+        ],
+      },
+      { req },
+    );
+
+    const links = await resolveSiteNavLinks(cms);
+    expect(links).toEqual([
+      { label: 'Beranda', href: '/' },
+      { label: 'Artikel', href: '/posts' },
+      { label: 'Tentang', href: '/about' },
+      { label: 'Docs', href: 'https://example.com', openInNewTab: true },
+      { label: 'Bad', href: '#' },
+    ]);
   });
 });

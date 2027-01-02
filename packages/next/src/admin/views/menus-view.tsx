@@ -61,6 +61,7 @@ import {
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAdminUiPrefs } from '../lib/admin-ui-prefs.js';
 import type { AdminSchemaResponse, RVCMSApiClient } from '../lib/api-client.js';
 import { slugify } from '../lib/slugify.js';
 
@@ -293,8 +294,12 @@ function normalizeOrders(items: MenuItemNode[]): MenuItemNode[] {
 
 export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
   const { message } = App.useApp();
+  const { isDeveloperMode, t } = useAdminUiPrefs();
   const [menus, setMenus] = useState<BaseDocument[]>([]);
   const [roles, setRoles] = useState<BaseDocument[]>([]);
+  const [pageOptions, setPageOptions] = useState<
+    Array<{ label: string; value: string; title: string }>
+  >([]);
   const [roleOptions, setRoleOptions] = useState<
     Array<{ label: string; value: string }>
   >([
@@ -340,12 +345,33 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
     value: g.slug,
   }));
 
+  const hasPagesCollection = schema.collections.some((c) => c.slug === 'pages');
+  const hasPostsCollection = schema.collections.some((c) => c.slug === 'posts');
+
+  const quickPageOptions = useMemo(() => {
+    const out: Array<{ label: string; value: string; title: string }> = [
+      { label: t.menusHomeOption, value: '/', title: 'Beranda' },
+    ];
+    if (hasPostsCollection) {
+      out.push({ label: t.menusPostsOption, value: '/posts', title: 'Artikel' });
+    }
+    for (const p of pageOptions) {
+      if (!out.some((o) => o.value === p.value)) {
+        out.push(p);
+      }
+    }
+    return out;
+  }, [hasPostsCollection, pageOptions, t.menusHomeOption, t.menusPostsOption]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [menuRes, roleRes] = await Promise.all([
+      const [menuRes, roleRes, pagesRes] = await Promise.all([
         api.listMenus(),
         api.listRoles().catch(() => null),
+        hasPagesCollection
+          ? api.listDocs('pages', { limit: 100 }).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setMenus(menuRes.docs);
       if (roleRes && roleRes.docs.length > 0) {
@@ -357,6 +383,31 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
           })),
         );
       }
+      if (pagesRes && Array.isArray(pagesRes.docs)) {
+        setPageOptions(
+          pagesRes.docs
+            .map((doc) => {
+              const slugVal =
+                typeof doc.slug === 'string' ? doc.slug.trim() : '';
+              if (!slugVal || slugVal === 'home') return null;
+              const titleVal =
+                typeof doc.title === 'string' && doc.title.trim()
+                  ? doc.title.trim()
+                  : slugVal;
+              return {
+                label: `${titleVal} (/${slugVal})`,
+                value: `/${slugVal}`,
+                title: titleVal,
+              };
+            })
+            .filter(
+              (
+                item,
+              ): item is { label: string; value: string; title: string } =>
+                Boolean(item),
+            ),
+        );
+      }
     } catch (err) {
       message.error(
         err instanceof Error ? err.message : 'Failed to load menus',
@@ -364,7 +415,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [api, message]);
+  }, [api, hasPagesCollection, message]);
 
   useEffect(() => {
     void loadData();
@@ -615,6 +666,36 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
     return copy;
   };
 
+  const visibleMenus = useMemo(
+    () =>
+      isDeveloperMode
+        ? menus
+        : menus.filter((m) => m.location !== 'admin'),
+    [isDeveloperMode, menus],
+  );
+
+  const isSimpleFrontend = !isDeveloperMode && location === 'frontend';
+
+  const getAllowedItemTypeOptions = (isNested: boolean) => {
+    if (location === 'frontend') {
+      const frontendOptions: Array<{ label: string; value: MenuItemType }> = [
+        { label: t.menusTypeCustom, value: 'custom' },
+        ...(isDeveloperMode
+          ? [
+              { label: t.menusTypeCollection, value: 'collection' as const },
+              ...(!isNested
+                ? [{ label: t.menusTypeGroup, value: 'group' as const }]
+                : []),
+            ]
+          : []),
+      ];
+      return frontendOptions;
+    }
+    return isNested
+      ? ITEM_TYPE_OPTIONS.filter((o) => o.value !== 'group')
+      : ITEM_TYPE_OPTIONS;
+  };
+
   const renderItemEditor = (
     item: MenuItemNode,
     idx: number,
@@ -699,6 +780,75 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
       }
     >
       <div className="space-y-3">
+        {isSimpleFrontend && item.type !== 'group' ? (
+          <>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Input
+                size="small"
+                placeholder={t.menusLabelPlaceholder}
+                value={item.label}
+                onChange={(e) =>
+                  onUpdateList(updateItemAt(list, idx, { label: e.target.value }))
+                }
+              />
+              <Select
+                size="small"
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={t.menusQuickPickPage}
+                value={
+                  quickPageOptions.some((o) => o.value === item.target)
+                    ? item.target
+                    : undefined
+                }
+                options={quickPageOptions.map((o) => ({
+                  label: o.label,
+                  value: o.value,
+                }))}
+                onChange={(pickedUrl) => {
+                  if (!pickedUrl) return;
+                  const opt = quickPageOptions.find((o) => o.value === pickedUrl);
+                  const shouldAutoLabel =
+                    !item.label.trim() || item.label === 'New Link';
+                  onUpdateList(
+                    updateItemAt(list, idx, {
+                      type: 'custom',
+                      target: pickedUrl,
+                      visibility: 'public',
+                      ...(shouldAutoLabel && opt ? { label: opt.title } : {}),
+                    }),
+                  );
+                }}
+              />
+            </div>
+            <Input
+              size="small"
+              placeholder={t.menusUrlPlaceholder}
+              value={item.target ?? ''}
+              onChange={(e) =>
+                onUpdateList(
+                  updateItemAt(list, idx, {
+                    type: 'custom',
+                    target: e.target.value,
+                    visibility: 'public',
+                  }),
+                )
+              }
+            />
+            <Checkbox
+              checked={Boolean(item.openInNewTab)}
+              onChange={(e) =>
+                onUpdateList(
+                  updateItemAt(list, idx, { openInNewTab: e.target.checked }),
+                )
+              }
+            >
+              {t.menusOpenNewTab}
+            </Checkbox>
+          </>
+        ) : (
+          <>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <Input
             size="small"
@@ -711,11 +861,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
           <Select
             size="small"
             value={item.type}
-            options={
-              isNested
-                ? ITEM_TYPE_OPTIONS.filter((o) => o.value !== 'group')
-                : ITEM_TYPE_OPTIONS
-            }
+            options={getAllowedItemTypeOptions(isNested)}
             onChange={(nextType) =>
               onUpdateList(
                 updateItemAt(list, idx, {
@@ -751,7 +897,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
                   onUpdateList(updateItemAt(list, idx, { target }))
                 }
               />
-            ) : item.type === 'global' ? (
+            ) : item.type === 'global' && location === 'admin' ? (
               <Select
                 size="small"
                 placeholder="Select global"
@@ -761,7 +907,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
                   onUpdateList(updateItemAt(list, idx, { target }))
                 }
               />
-            ) : item.type === 'system' ? (
+            ) : item.type === 'system' && location === 'admin' ? (
               <Select
                 size="small"
                 placeholder="Select system page"
@@ -774,7 +920,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
             ) : (
               <Input
                 size="small"
-                placeholder="/path or https://..."
+                placeholder={t.menusUrlPlaceholder}
                 value={item.target ?? ''}
                 onChange={(e) =>
                   onUpdateList(
@@ -859,7 +1005,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
               )
             }
           >
-            Open in new tab
+            {t.menusOpenNewTab}
           </Checkbox>
         )}
 
@@ -938,6 +1084,8 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
             </Button>
           </div>
         )}
+          </>
+        )}
       </div>
     </Card>
       </div>
@@ -949,71 +1097,79 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Typography.Title level={3} className="!mb-0.5 !tracking-tight">
-            Menus
+            {t.menus}
           </Typography.Title>
           <Typography.Text type="secondary">
-            Build role-aware dynamic menus for both the Admin Sidebar and public frontend navigation.
+            {isDeveloperMode ? t.menusSubtitle : t.menusSimpleSubtitle}
           </Typography.Text>
         </div>
         <Space wrap>
-          <Button
-            icon={<ThunderboltOutlined />}
-            loading={seeding}
-            onClick={() => void handleSeedDefaults()}
-          >
-            Seed Default Menus
-          </Button>
+          {isDeveloperMode && (
+            <Button
+              icon={<ThunderboltOutlined />}
+              loading={seeding}
+              onClick={() => void handleSeedDefaults()}
+            >
+              {t.menusSeedDefaults}
+            </Button>
+          )}
           <Button icon={<ReloadOutlined />} onClick={() => void loadData()}>
-            Refresh
+            {t.refresh}
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            New Menu
-          </Button>
+          {isDeveloperMode && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              {t.menusNewMenu}
+            </Button>
+          )}
         </Space>
       </div>
 
       <Table<BaseDocument>
         rowKey="id"
         loading={loading}
-        dataSource={menus}
+        dataSource={visibleMenus}
         pagination={false}
         scroll={{ x: 'max-content' }}
         columns={[
           {
-            title: 'Name',
+            title: t.menusColName,
             dataIndex: 'name',
             key: 'name',
             render: (v: unknown) => (
               <span className="font-medium">{String(v ?? '')}</span>
             ),
           },
+          ...(isDeveloperMode
+            ? [
+                {
+                  title: t.menusColSlug,
+                  dataIndex: 'slug',
+                  key: 'slug',
+                  render: (v: unknown) => (
+                    <span className="font-mono text-xs">{String(v ?? '')}</span>
+                  ),
+                },
+              ]
+            : []),
           {
-            title: 'Slug',
-            dataIndex: 'slug',
-            key: 'slug',
-            render: (v: unknown) => (
-              <span className="font-mono text-xs">{String(v ?? '')}</span>
-            ),
-          },
-          {
-            title: 'Location',
+            title: t.menusColLocation,
             dataIndex: 'location',
             key: 'location',
             render: (v: unknown) => (
               <Tag color={v === 'admin' ? 'purple' : 'cyan'}>
-                {v === 'admin' ? 'Admin Sidebar' : 'Frontend / Public'}
+                {v === 'admin' ? t.menusLocationAdmin : t.menusLocationFrontend}
               </Tag>
             ),
           },
           {
-            title: 'Items',
+            title: t.menusColItems,
             dataIndex: 'items',
             key: 'items',
             render: (v: unknown) =>
-              `${Array.isArray(v) ? v.length : 0} top-level`,
+              `${Array.isArray(v) ? v.length : 0} ${t.menusTopLevelSuffix}`,
           },
           {
-            title: 'Active',
+            title: t.menusColActive,
             dataIndex: 'active',
             key: 'active',
             width: 80,
@@ -1026,7 +1182,7 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
             ),
           },
           {
-            title: 'Actions',
+            title: t.menusColActions,
             key: 'actions',
             width: 175,
             fixed: 'right',
@@ -1078,7 +1234,11 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
       <Drawer
         open={drawerOpen}
         size="large"
-        title={editing ? `Edit Menu: ${String(editing.name ?? '')}` : 'New Menu'}
+        title={
+          editing
+            ? `${t.menusEditMenu}: ${String(editing.name ?? '')}`
+            : t.menusNewMenu
+        }
         onClose={() => setDrawerOpen(false)}
         extra={
           <Button
@@ -1086,39 +1246,41 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
             loading={saving}
             onClick={() => void handleSave()}
           >
-            Save Menu
+            {t.menusSaveMenu}
           </Button>
         }
       >
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Segmented
-              value={drawerTab}
-              onChange={(val) => setDrawerTab(val as 'editor' | 'preview')}
-              options={[
-                { label: 'Editor', value: 'editor', icon: <EditOutlined /> },
-                {
-                  label: 'Preview by Role',
-                  value: 'preview',
-                  icon: <EyeOutlined />,
-                },
-              ]}
-            />
-            {drawerTab === 'preview' && (
-              <Select
-                size="small"
-                className="min-w-[180px]"
-                value={previewRole}
-                onChange={setPreviewRole}
+          {!isSimpleFrontend && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented
+                value={drawerTab}
+                onChange={(val) => setDrawerTab(val as 'editor' | 'preview')}
                 options={[
-                  { label: 'Public / Anonymous', value: '__public__' },
-                  ...roleOptions,
+                  { label: 'Editor', value: 'editor', icon: <EditOutlined /> },
+                  {
+                    label: 'Preview by Role',
+                    value: 'preview',
+                    icon: <EyeOutlined />,
+                  },
                 ]}
               />
-            )}
-          </div>
+              {drawerTab === 'preview' && (
+                <Select
+                  size="small"
+                  className="min-w-[180px]"
+                  value={previewRole}
+                  onChange={setPreviewRole}
+                  options={[
+                    { label: 'Public / Anonymous', value: '__public__' },
+                    ...roleOptions,
+                  ]}
+                />
+              )}
+            </div>
+          )}
 
-          {drawerTab === 'preview' ? (
+          {!isSimpleFrontend && drawerTab === 'preview' ? (
             <div className="space-y-4">
               <Typography.Text type="secondary" className="block text-xs">
                 Simulated view for{' '}
@@ -1275,9 +1437,32 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
             </div>
           ) : (
             <>
+          {isSimpleFrontend ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">{t.menusMenuName}</label>
+                <Input
+                  value={name}
+                  placeholder="Main Navbar"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setName(val);
+                    if (!editing && !slugTouched) {
+                      setSlug(slugify(val));
+                    }
+                  }}
+                />
+              </div>
+              <div className="flex items-end gap-2 pb-1">
+                <Switch checked={active} onChange={setActive} />
+                <span className="text-sm">{t.menusActive}</span>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Menu Name</label>
+              <label className="text-xs font-medium">{t.menusMenuName}</label>
               <Input
                 value={name}
                 placeholder="Main Navbar"
@@ -1306,20 +1491,20 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Location</label>
+              <label className="text-xs font-medium">{t.menusColLocation}</label>
               <Select
                 className="w-full"
                 value={location}
                 options={[
-                  { label: 'Admin Sidebar', value: 'admin' },
-                  { label: 'Frontend / Public', value: 'frontend' },
+                  { label: t.menusLocationAdmin, value: 'admin' },
+                  { label: t.menusLocationFrontend, value: 'frontend' },
                 ]}
                 onChange={(val) => setLocation(val as MenuLocation)}
               />
             </div>
             <div className="flex items-end gap-2 pb-1">
               <Switch checked={active} onChange={setActive} />
-              <span className="text-sm">Active</span>
+              <span className="text-sm">{t.menusActive}</span>
             </div>
           </div>
 
@@ -1331,42 +1516,49 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+            </>
+          )}
 
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Typography.Title level={5} className="!mb-0">
-                Menu Items
+                {t.menusItemsHeading}
               </Typography.Title>
               <Space size={6} wrap>
+                {!isSimpleFrontend && (
+                  <>
+                    <Button
+                      size="small"
+                      icon={<UploadOutlined />}
+                      onClick={() => setImportOpen(true)}
+                    >
+                      Import JSON
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<DownloadOutlined />}
+                      onClick={handleExportJson}
+                    >
+                      Export JSON
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() =>
+                        setItems((prev) => [
+                          ...prev,
+                          createEmptyItem(location, 'group'),
+                        ])
+                      }
+                    >
+                      {t.menusAddGroup}
+                    </Button>
+                  </>
+                )}
                 <Button
                   size="small"
-                  icon={<UploadOutlined />}
-                  onClick={() => setImportOpen(true)}
-                >
-                  Import JSON
-                </Button>
-                <Button
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  onClick={handleExportJson}
-                >
-                  Export JSON
-                </Button>
-                <Button
-                  size="small"
-                  icon={<PlusOutlined />}
-                  onClick={() =>
-                    setItems((prev) => [
-                      ...prev,
-                      createEmptyItem(location, 'group'),
-                    ])
-                  }
-                >
-                  Add Group
-                </Button>
-                <Button
-                  size="small"
-                  type="dashed"
+                  type="primary"
+                  ghost
                   icon={<PlusOutlined />}
                   onClick={() =>
                     setItems((prev) => [
@@ -1378,14 +1570,14 @@ export function MenusView({ api, schema, onMenusChanged }: MenusViewProps) {
                     ])
                   }
                 >
-                  Add Link
+                  {t.menusAddLink}
                 </Button>
               </Space>
             </div>
 
             {items.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs opacity-60">
-                No menu items yet. Add a group or link above.
+                {t.menusEmptyItems}
               </div>
             ) : (
               <div className="space-y-3">

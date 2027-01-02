@@ -1,3 +1,4 @@
+import type { RequestContext } from './access.js';
 import type {
   DatabaseAdapter,
   EmailAdapter,
@@ -83,12 +84,38 @@ export interface ResolvedLocalizationConfig {
   fallback: boolean;
 }
 
+export interface MediaQuotaCheckContext {
+  incomingBytes: number;
+  currentBytes: number;
+  currentAssetCount: number;
+  filename: string;
+  contentType: string;
+  req: RequestContext;
+}
+
+export interface MediaQuotaCheckResult {
+  allowed: boolean;
+  reason?: string;
+}
+
+export interface MediaConfig {
+  /** Maximum total bytes allowed across all uploaded media assets (e.g. SaaS storage quota). */
+  maxTotalBytes?: number;
+  /** Optional default per-file size limit in bytes (defaults to 25 MB). */
+  maxFileSize?: number;
+  /** Optional async quota callback (e.g. enforce plan limits in multi-tenant SaaS). */
+  checkQuota?: (
+    ctx: MediaQuotaCheckContext,
+  ) => Promise<MediaQuotaCheckResult | void> | MediaQuotaCheckResult | void;
+}
+
 export interface RVCMSConfig {
   collections?: CollectionConfig[];
   globals?: GlobalConfig[];
   db: DatabaseAdapter;
   storage?: StorageAdapter;
   email?: EmailAdapter;
+  media?: MediaConfig;
   admin?: AdminConfig;
   auth?: AuthConfig;
   localization?: LocalizationConfig;
@@ -134,6 +161,7 @@ export interface ResolvedConfig extends ResolvedSchema {
   db: DatabaseAdapter;
   storage?: StorageAdapter;
   email?: EmailAdapter;
+  media?: MediaConfig;
   admin: ResolvedAdminConfig;
   auth: ResolvedAuthConfig;
   auditLog: boolean;

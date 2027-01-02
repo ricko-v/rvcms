@@ -87,8 +87,18 @@ export default async function HomePage({
       theme={theme}
       siteName={String(settings.siteName ?? 'My Site')}
       tagline={String(settings.tagline ?? '')}
+      logoUrl={typeof settings.logoUrl === 'string' ? settings.logoUrl : undefined}
       headerCtaLabel="Open Admin →"
       headerCtaUrl="/admin"
+      whatsappNumber={typeof settings.whatsappNumber === 'string' ? settings.whatsappNumber : undefined}
+      whatsappMessage={typeof settings.whatsappMessage === 'string' ? settings.whatsappMessage : undefined}
+      socialLinks={{
+        instagram: typeof settings.instagramUrl === 'string' ? settings.instagramUrl : undefined,
+        tiktok: typeof settings.tiktokUrl === 'string' ? settings.tiktokUrl : undefined,
+        linkedin: typeof settings.linkedinUrl === 'string' ? settings.linkedinUrl : undefined,
+        youtube: typeof settings.youtubeUrl === 'string' ? settings.youtubeUrl : undefined,
+        email: typeof settings.contactEmail === 'string' ? settings.contactEmail : undefined,
+      }}
     >
       <RVCMSBlockRenderer
         blocks={homePage?.sections ?? []}
@@ -99,6 +109,10 @@ export default async function HomePage({
   );
 }
 ```
+
+### Business Essentials Helpers (`@rvcms/next/themes`)
+
+`<RVCMSThemeShell />` supports optional **logo**, **floating WhatsApp button** (`08...` is normalized to `628...`), and **footer social links** (`@handle`, `mailto:`, safe `http(s)` URLs). For analytics scripts in `src/app/layout.tsx`, use `sanitizeGaMeasurementId()` (`/^G-[A-Z0-9]{6,16}$/`) and `sanitizeMetaPixelId()` (`/^\d{8,20}$/`) with Next.js `next/script` rather than raw `<script>` tags.
 
 > **Preview Security:** `resolveSiteThemeForRequest()` only honors `?rvcms_theme=<id>` when the request includes a valid session belonging to an `admin` or `editor` user. Anonymous visitors and `viewer` accounts always see the active database theme.
 

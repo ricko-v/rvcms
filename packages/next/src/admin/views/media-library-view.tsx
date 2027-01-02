@@ -33,6 +33,7 @@ import {
   Select,
   Skeleton,
   Space,
+  Switch,
   Table,
   Tag,
   Tooltip,
@@ -42,6 +43,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ImageOptimizerModal } from '../components/image-optimizer-modal.js';
 import type { RVCMSApiClient } from '../lib/api-client.js';
+import {
+  autoCompressImageFile,
+  shouldAutoCompressImage,
+} from '../lib/auto-optimize-image.js';
+import { useAdminUiPrefs } from '../lib/admin-ui-prefs.js';
 
 export interface MediaLibraryViewProps {
   api: RVCMSApiClient;
@@ -110,6 +116,7 @@ export function MediaLibraryView({
   storageProvider,
 }: MediaLibraryViewProps) {
   const { message } = App.useApp();
+  const { t } = useAdminUiPrefs();
   const [items, setItems] = useState<BaseDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -133,6 +140,28 @@ export function MediaLibraryView({
   const optimizeInputRef = useRef<HTMLInputElement | null>(null);
   const [optimizeFile, setOptimizeFile] = useState<File | null>(null);
   const [uploadingOptimized, setUploadingOptimized] = useState(false);
+  const [autoCompress, setAutoCompress] = useState(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('rvcms-media-auto-compress');
+      if (saved === '0') setAutoCompress(false);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleAutoCompress = (checked: boolean) => {
+    setAutoCompress(checked);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('rvcms-media-auto-compress', checked ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
 
   const loadMedia = useCallback(async () => {
     setLoading(true);
@@ -293,10 +322,10 @@ export function MediaLibraryView({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <Typography.Title level={3} className="!mb-0 !tracking-tight">
-              Media Library
+              {t.mediaLibrary}
             </Typography.Title>
             <Tag color={supportsPresign ? 'success' : 'default'} className="m-0">
-              {supportsPresign ? 'S3 Presigned' : 'Local Storage'}
+              {supportsPresign ? t.mediaS3Presigned : t.mediaLocalStorage}
             </Tag>
           </div>
           <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-foreground/55">
@@ -324,21 +353,21 @@ export function MediaLibraryView({
             icon={<ScissorOutlined />}
             onClick={() => optimizeInputRef.current?.click()}
           >
-            Optimize Image
+            {t.mediaOptimizeImage}
           </Button>
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
             onClick={() => void loadMedia()}
           >
-            Refresh
+            {t.refresh}
           </Button>
           <Button
             type={uploadOpen ? 'default' : 'primary'}
             icon={<CloudUploadOutlined />}
             onClick={() => setUploadOpen((prev) => !prev)}
           >
-            {uploadOpen ? 'Hide Upload' : 'Upload Files'}
+            {uploadOpen ? t.mediaHideUpload : t.mediaUploadFiles}
           </Button>
         </Space>
       </div>
@@ -353,18 +382,30 @@ export function MediaLibraryView({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-medium text-foreground/75">
               {uploadingCount > 0
-                ? `Uploading ${uploadingCount} file(s)...`
-                : 'Drop files below or browse from your computer'}
+                ? `${t.mediaUploading} ${uploadingCount}...`
+                : t.mediaDropHint}
             </div>
-            <Input
-              size="small"
-              allowClear
-              prefix={<FolderOutlined className="opacity-50" />}
-              placeholder="Optional folder (e.g. blog/2026)"
-              value={uploadFolder}
-              onChange={(e) => setUploadFolder(e.target.value)}
-              className="w-56"
-            />
+            <Space wrap size={10}>
+              <Tooltip title={t.mediaAutoOptimizeTooltip}>
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground/70">
+                  <Switch
+                    size="small"
+                    checked={autoCompress}
+                    onChange={toggleAutoCompress}
+                  />
+                  <span>{t.mediaAutoOptimizeLabel}</span>
+                </label>
+              </Tooltip>
+              <Input
+                size="small"
+                allowClear
+                prefix={<FolderOutlined className="opacity-50" />}
+                placeholder={t.mediaFolderPlaceholder}
+                value={uploadFolder}
+                onChange={(e) => setUploadFolder(e.target.value)}
+                className="w-56"
+              />
+            </Space>
           </div>
           <Upload.Dragger
             multiple
@@ -374,13 +415,24 @@ export function MediaLibraryView({
             customRequest={async ({ file, onSuccess, onError }) => {
               setUploadingCount((n) => n + 1);
               try {
+                let targetFile = file as File;
+                let compressionNote = '';
+                if (autoCompress && shouldAutoCompressImage(targetFile)) {
+                  const res = await autoCompressImageFile(targetFile);
+                  if (res.compressed) {
+                    targetFile = res.file;
+                    compressionNote = ` (${formatBytes(res.originalBytes)} → ${formatBytes(res.finalBytes)})`;
+                  }
+                }
                 const doc = await api.uploadMedia(
-                  file as File,
+                  targetFile,
                   { folder: uploadFolder.trim() || undefined },
                   supportsPresign,
                 );
                 setItems((prev) => [doc, ...prev]);
-                message.success(`Uploaded "${String(doc.filename)}"`);
+                message.success(
+                  `Uploaded "${String(doc.filename)}"${compressionNote}`,
+                );
                 onSuccess?.(doc);
               } catch (err) {
                 const error =
@@ -399,13 +451,13 @@ export function MediaLibraryView({
               </p>
               <p className="mb-0.5 text-sm font-medium text-foreground">
                 {uploadingCount > 0
-                  ? `Uploading ${uploadingCount} file(s)...`
-                  : 'Click or drag files here to upload'}
+                  ? `${t.mediaUploading} ${uploadingCount}...`
+                  : t.mediaDropzoneTitle}
               </p>
               <p className="mb-0 text-xs text-foreground/50">
                 {supportsPresign
-                  ? 'Uploads directly from browser to S3-compatible storage'
-                  : 'Stored safely on local disk via CMS API'}
+                  ? t.mediaDropzoneS3Desc
+                  : t.mediaDropzoneLocalDesc}
               </p>
             </div>
           </Upload.Dragger>
@@ -418,7 +470,7 @@ export function MediaLibraryView({
           <Input
             allowClear
             prefix={<SearchOutlined className="opacity-50" />}
-            placeholder="Search filename, alt, caption..."
+            placeholder={t.mediaSearchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full sm:w-64"
@@ -427,14 +479,14 @@ export function MediaLibraryView({
             value={kindFilter}
             onChange={(val) => setKindFilter(val as KindFilter)}
             options={[
-              { label: `All (${counts.all})`, value: 'all' },
-              { label: `Images (${counts.image})`, value: 'image' },
-              { label: `Docs (${counts.document})`, value: 'document' },
+              { label: `${t.mediaFilterAll} (${counts.all})`, value: 'all' },
+              { label: `${t.mediaFilterImages} (${counts.image})`, value: 'image' },
+              { label: `${t.mediaFilterDocs} (${counts.document})`, value: 'document' },
               ...(counts.video > 0
-                ? [{ label: `Video (${counts.video})`, value: 'video' }]
+                ? [{ label: `${t.mediaFilterVideo} (${counts.video})`, value: 'video' }]
                 : []),
               ...(counts.audio > 0
-                ? [{ label: `Audio (${counts.audio})`, value: 'audio' }]
+                ? [{ label: `${t.mediaFilterAudio} (${counts.audio})`, value: 'audio' }]
                 : []),
             ]}
           />
@@ -447,10 +499,10 @@ export function MediaLibraryView({
             popupMatchSelectWidth={false}
             className="min-w-[140px]"
             options={[
-              { label: 'Newest first', value: '-createdAt' },
-              { label: 'Oldest first', value: 'createdAt' },
-              { label: 'Name A–Z', value: 'filename' },
-              { label: 'Largest first', value: '-size' },
+              { label: t.mediaSortNewest, value: '-createdAt' },
+              { label: t.mediaSortOldest, value: 'createdAt' },
+              { label: t.mediaSortName, value: 'filename' },
+              { label: t.mediaSortLargest, value: '-size' },
             ]}
           />
           <Segmented
@@ -469,7 +521,7 @@ export function MediaLibraryView({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5">
           <div className="flex items-center gap-3 text-sm">
             <span className="font-semibold text-primary">
-              {selectedIds.length} selected
+              {selectedIds.length} {t.mediaSelected}
             </span>
             <button
               type="button"
@@ -478,19 +530,19 @@ export function MediaLibraryView({
               }
               className="text-xs font-medium text-foreground/70 hover:text-primary hover:underline"
             >
-              Select all ({filteredItems.length})
+              {t.mediaSelectAll} ({filteredItems.length})
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds([])}
               className="text-xs font-medium text-foreground/70 hover:text-primary hover:underline"
             >
-              Clear
+              {t.mediaClear}
             </button>
           </div>
           <Popconfirm
             title={`Delete ${selectedIds.length} selected asset(s) permanently?`}
-            okText="Delete All"
+            okText={t.mediaDeleteSelected}
             okButtonProps={{ danger: true }}
             onConfirm={() => void handleBulkDelete()}
           >
@@ -500,7 +552,7 @@ export function MediaLibraryView({
               icon={<DeleteOutlined />}
               loading={bulkDeleting}
             >
-              Delete Selected
+              {t.mediaDeleteSelected}
             </Button>
           </Popconfirm>
         </div>
@@ -525,8 +577,8 @@ export function MediaLibraryView({
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
               search || kindFilter !== 'all'
-                ? 'No assets match your current filters'
-                : 'No media assets uploaded yet'
+                ? t.mediaEmptyFiltered
+                : t.mediaEmptyDefault
             }
           >
             {(search || kindFilter !== 'all') && (
@@ -536,7 +588,7 @@ export function MediaLibraryView({
                   setKindFilter('all');
                 }}
               >
-                Reset Filters
+                {t.mediaResetFilters}
               </Button>
             )}
           </Empty>
@@ -666,7 +718,7 @@ export function MediaLibraryView({
             }}
             columns={[
               {
-                title: 'Asset',
+                title: t.mediaColAsset,
                 key: 'asset',
                 render: (_: unknown, record: BaseDocument) => {
                   const kind = getMediaKind(record.mimeType);
@@ -705,7 +757,7 @@ export function MediaLibraryView({
                 },
               },
               {
-                title: 'Type',
+                title: t.mediaColType,
                 dataIndex: 'mimeType',
                 key: 'mimeType',
                 width: 170,
@@ -716,7 +768,7 @@ export function MediaLibraryView({
                 ),
               },
               {
-                title: 'Size',
+                title: t.mediaColSize,
                 dataIndex: 'size',
                 key: 'size',
                 width: 110,
@@ -727,7 +779,7 @@ export function MediaLibraryView({
                 ),
               },
               {
-                title: 'Storage',
+                title: t.mediaColStorage,
                 dataIndex: 'storageProvider',
                 key: 'storageProvider',
                 width: 100,
@@ -738,7 +790,7 @@ export function MediaLibraryView({
                 ),
               },
               {
-                title: 'Uploaded',
+                title: t.mediaColUploaded,
                 dataIndex: 'createdAt',
                 key: 'createdAt',
                 width: 170,
@@ -748,7 +800,7 @@ export function MediaLibraryView({
                     : '—',
               },
               {
-                title: 'Actions',
+                title: t.mediaColActions,
                 key: 'actions',
                 width: 140,
                 fixed: 'right',
@@ -771,11 +823,11 @@ export function MediaLibraryView({
                         type="text"
                         onClick={() => openDetail(record)}
                       >
-                        Details
+                        {t.mediaDetails}
                       </Button>
                       <Popconfirm
                         title="Delete this asset permanently?"
-                        okText="Delete"
+                        okText={t.mediaDelete}
                         okButtonProps={{ danger: true }}
                         onConfirm={() => void handleDelete(record.id)}
                       >
@@ -800,7 +852,7 @@ export function MediaLibraryView({
         open={Boolean(active)}
         title={
           <span className="block max-w-[260px] truncate text-sm font-semibold">
-            {String(active?.filename ?? 'Asset Details')}
+            {String(active?.filename ?? t.mediaAssetDetails)}
           </span>
         }
         size="default"
@@ -814,12 +866,12 @@ export function MediaLibraryView({
                   ? `Warning: currently used in ${usages.length} document(s)/global(s). Deleting it may break images.`
                   : undefined
               }
-              okText="Delete"
+              okText={t.mediaDelete}
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleDelete(active.id)}
             >
               <Button size="small" danger icon={<DeleteOutlined />}>
-                Delete
+                {t.mediaDelete}
               </Button>
             </Popconfirm>
           )
@@ -859,7 +911,7 @@ export function MediaLibraryView({
                   className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-md border border-border bg-surface/95 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm backdrop-blur transition hover:border-primary hover:text-primary"
                 >
                   <ExportOutlined />
-                  Open
+                  {t.mediaOpen}
                 </a>
               )}
             </div>
@@ -877,7 +929,7 @@ export function MediaLibraryView({
                     icon={<CopyOutlined />}
                     onClick={() => void copyText(activeUrl, 'URL')}
                   >
-                    Copy
+                    {t.mediaCopy}
                   </Button>
                 </Space.Compact>
                 {activeKind === 'image' && (
@@ -887,7 +939,7 @@ export function MediaLibraryView({
                     icon={<LinkOutlined />}
                     onClick={() => void copyText(activeMarkdown, 'Markdown')}
                   >
-                    Copy Markdown Snippet
+                    {t.mediaCopyMarkdown}
                   </Button>
                 )}
               </div>
@@ -944,15 +996,15 @@ export function MediaLibraryView({
             {/* Usage Check */}
             <div className="space-y-2 border-t border-border pt-4">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-foreground/60">
-                Used In
+                {t.mediaUsedIn}
               </div>
               {usagesLoading ? (
                 <div className="text-xs text-foreground/50">
-                  Scanning documents and settings...
+                  {t.mediaScanningUsages}
                 </div>
               ) : usages.length === 0 ? (
                 <Tag color="success" className="m-0">
-                  Not referenced in any document
+                  {t.mediaNotReferenced}
                 </Tag>
               ) : (
                 <div className="space-y-2">
@@ -980,24 +1032,24 @@ export function MediaLibraryView({
             <div className="space-y-3 border-t border-border pt-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">
-                  Alt Text
+                  {t.mediaAltText}
                 </label>
                 <Input
                   value={altDraft}
                   onChange={(e) => setAltDraft(e.target.value)}
-                  placeholder="Describe this image for accessibility"
+                  placeholder={t.mediaAltPlaceholder}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">
-                  Caption
+                  {t.mediaCaption}
                 </label>
                 <Input.TextArea
                   rows={3}
                   value={captionDraft}
                   onChange={(e) => setCaptionDraft(e.target.value)}
-                  placeholder="Optional caption shown below images"
+                  placeholder={t.mediaCaptionPlaceholder}
                 />
               </div>
 
@@ -1008,7 +1060,7 @@ export function MediaLibraryView({
                 loading={savingMeta}
                 onClick={() => void handleSaveMeta()}
               >
-                {metaDirty ? 'Save Metadata' : 'Metadata Saved'}
+                {metaDirty ? t.mediaSaveMetadata : t.mediaMetadataSaved}
               </Button>
             </div>
           </div>

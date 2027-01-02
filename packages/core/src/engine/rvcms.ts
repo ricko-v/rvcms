@@ -2011,7 +2011,7 @@ export class RVCMS {
   }
 
   getDefaultFrontendMenuItems(): MenuItemNode[] {
-    return [
+    const items: MenuItemNode[] = [
       {
         id: 'fe-home',
         label: 'Home',
@@ -2021,16 +2021,19 @@ export class RVCMS {
         order: 0,
         visibility: 'public',
       },
-      {
-        id: 'fe-admin',
-        label: 'Admin',
-        type: 'custom',
-        target: '/admin',
-        icon: 'dashboard',
-        order: 1,
-        visibility: 'authenticated',
-      },
     ];
+    if (this.config.collectionMap.has('posts')) {
+      items.push({
+        id: 'fe-posts',
+        label: 'Posts',
+        type: 'custom',
+        target: '/posts',
+        icon: 'file',
+        order: 1,
+        visibility: 'public',
+      });
+    }
+    return items;
   }
 
   async seedDefaultMenus(

@@ -182,7 +182,7 @@ const COPY = {
       'Global Edge Ready',
       'Instant Revalidation',
     ],
-    mediaPlaceholder: 'Add an Image URL in Studio to preview media',
+    mediaPlaceholder: 'Featured visual',
   },
   id: {
     capabilities: 'Keunggulan',
@@ -212,7 +212,7 @@ const COPY = {
       'Siap Deploy Global',
       'Revalidasi Instan',
     ],
-    mediaPlaceholder: 'Tambahkan URL gambar di Studio untuk pratinjau media',
+    mediaPlaceholder: 'Visual unggulan',
   },
 } as const;
 

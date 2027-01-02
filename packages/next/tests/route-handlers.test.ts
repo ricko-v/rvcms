@@ -1,8 +1,11 @@
 import {
   aiAssistantPlugin,
   consoleEmailAdapter,
+  createRVCMS,
+  defineConfig,
   definePlugin,
   field,
+  MemoryDatabaseAdapter,
   type StorageAdapter,
 } from '@rvcms/core';
 import { sqliteAdapter } from '@rvcms/db-sqlite';
@@ -1332,7 +1335,7 @@ describe('@rvcms/next Local API & REST route handlers', () => {
     );
     expect(seedRes.status).toBe(200);
 
-    // Public resolves only 'Home' in frontend menu
+    // Public resolves 'Home' and 'Posts' in frontend menu (no admin links)
     const pubMenusRes = await handlers.GET(
       new Request('http://localhost:3000/api/cms/menus/resolve?location=frontend'),
       makeCtx('menus/resolve'),
@@ -1340,7 +1343,7 @@ describe('@rvcms/next Local API & REST route handlers', () => {
     const pubMenus = (await pubMenusRes.json()) as {
       menus: Array<{ items: Array<{ label: string }> }>;
     };
-    expect(pubMenus.menus[0]?.items.map((i) => i.label)).toEqual(['Home']);
+    expect(pubMenus.menus[0]?.items.map((i) => i.label)).toEqual(['Home', 'Posts']);
 
     // Author resolves admin sidebar without Users
     const authorMenusRes = await handlers.GET(
@@ -1887,5 +1890,55 @@ describe('@rvcms/next Local API & REST route handlers', () => {
     expect(importBody.activeThemeId).toBe('saas-obsidian');
     expect(importBody.resolved.tokens.accent).toBe('#6366f1');
     expect(importBody.resolved.tokens.radius).toBe(18);
+  });
+
+  it('forwards Request to getCMS(request) for isolated multi-tenant routing', async () => {
+    const makeTenant = async (label: string) => {
+      const cms = createRVCMS(
+        defineConfig({
+          db: new MemoryDatabaseAdapter(),
+          collections: [
+            {
+              slug: 'notes',
+              drafts: false,
+              access: { read: () => true, create: () => true },
+              fields: [field.text('title', { required: true })],
+            },
+          ],
+        }),
+      );
+      await cms.init();
+      await cms.create('notes', { title: `Hello from ${label}` }, { req: { user: null, overrideAccess: true } });
+      return cms;
+    };
+
+    const tenantA = await makeTenant('Tenant A');
+    const tenantB = await makeTenant('Tenant B');
+    const registry: Record<string, typeof tenantA> = {
+      'tenant-a.example.com': tenantA,
+      'tenant-b.example.com': tenantB,
+    };
+
+    const handlers = createRVCMSRouteHandlers((request) => {
+      const host = new URL(request.url).hostname;
+      return registry[host] ?? tenantA;
+    });
+
+    const resA = await handlers.GET(
+      new Request('https://tenant-a.example.com/api/cms/collections/notes'),
+      makeCtx('collections/notes'),
+    );
+    const bodyA = (await resA.json()) as { docs: Array<{ title: string }> };
+    expect(bodyA.docs.map((d) => d.title)).toEqual(['Hello from Tenant A']);
+
+    const resB = await handlers.GET(
+      new Request('https://tenant-b.example.com/api/cms/collections/notes'),
+      makeCtx('collections/notes'),
+    );
+    const bodyB = (await resB.json()) as { docs: Array<{ title: string }> };
+    expect(bodyB.docs.map((d) => d.title)).toEqual(['Hello from Tenant B']);
+
+    await tenantA.close();
+    await tenantB.close();
   });
 });

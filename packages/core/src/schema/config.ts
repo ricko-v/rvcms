@@ -371,6 +371,7 @@ export function resolveConfig(config: RVCMSConfig): ResolvedConfig {
     db: workingConfig.db,
     storage: workingConfig.storage,
     email: workingConfig.email,
+    media: workingConfig.media,
     webhookFetch: workingConfig.webhookFetch,
     allowPrivateWebhookUrls: workingConfig.allowPrivateWebhookUrls === true,
     plugins,
