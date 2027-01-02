@@ -56,6 +56,7 @@ import {
   FieldRenderer,
   type CustomFieldRegistry,
 } from '../components/field-renderer.js';
+import { VisualPageStudio } from '../components/visual-page-studio.js';
 import { useAdminUiPrefs } from '../lib/admin-ui-prefs.js';
 import { ApiRequestError, type RVCMSApiClient } from '../lib/api-client.js';
 import { slugify } from '../lib/slugify.js';
@@ -132,7 +133,8 @@ export function DocumentEditorView({
   onNavigate,
 }: DocumentEditorViewProps) {
   const { message, modal } = App.useApp();
-  const { t } = useAdminUiPrefs();
+  const { isDeveloperMode, t } = useAdminUiPrefs();
+  const [editorMode, setEditorMode] = useState<'form' | 'studio' | null>(null);
   const isNew = !docId;
   const canCreate = permissions?.create ?? true;
   const canEdit = isNew
@@ -1208,6 +1210,133 @@ export function DocumentEditorView({
     ? `${t.newPrefix} ${collection.label ?? collection.slug}`
     : String(resolvedTitleVal ?? docId);
 
+  const effectiveEditorMode =
+    editorMode ??
+    (blocksFieldDef && blocksFieldDef.type === 'blocks' && !isDeveloperMode
+      ? 'studio'
+      : 'form');
+
+  const aiBlocksModal =
+    blocksFieldDef && blocksFieldDef.type === 'blocks' ? (
+      <Modal
+        title={t.editorAiBlocksTitle}
+        open={aiBlocksOpen}
+        onCancel={() => {
+          if (aiBusy !== 'blocks') setAiBlocksOpen(false);
+        }}
+        onOk={() => void handleAiGenerateBlocks()}
+        okText={t.editorAiGenerateSections}
+        confirmLoading={aiBusy === 'blocks'}
+        width={600}
+        destroyOnHidden
+      >
+        <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium opacity-75">
+              {t.editorAiPageBrief}
+            </label>
+            <Input.TextArea
+              rows={3}
+              value={aiBlocksPrompt}
+              onChange={(e) => setAiBlocksPrompt(e.target.value)}
+              placeholder="e.g. Landing page for a web design agency with hero, key stats, 3 core services, pricing plans, FAQ, and a contact CTA..."
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium opacity-75">
+              {t.editorAiSectionsInclude}
+            </label>
+            <Select
+              mode="multiple"
+              allowClear
+              className="w-full"
+              value={aiBlocksSelectedTypes}
+              onChange={(vals) => setAiBlocksSelectedTypes(vals)}
+              placeholder="Auto-select best sections based on brief"
+              options={blocksFieldDef.blocks.map((b) => ({
+                label: b.label ?? b.type,
+                value: b.type,
+              }))}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                {t.editorAiTone}
+              </label>
+              <Select
+                className="w-full"
+                value={aiBlocksTone}
+                onChange={(val) => setAiBlocksTone(val)}
+                options={[
+                  { label: 'Editorial', value: 'editorial' },
+                  { label: 'Professional', value: 'professional' },
+                  { label: 'Casual', value: 'casual' },
+                  { label: 'Technical', value: 'technical' },
+                ]}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium opacity-75">
+                {t.editorAiApply}
+              </label>
+              <Segmented
+                block
+                value={aiBlocksApplyMode}
+                onChange={(val) =>
+                  setAiBlocksApplyMode(val as 'replace' | 'append')
+                }
+                options={[
+                  { label: t.editorAiReplace, value: 'replace' },
+                  { label: t.editorAiAppend, value: 'append' },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
+    ) : null;
+
+  if (
+    blocksFieldDef &&
+    blocksFieldDef.type === 'blocks' &&
+    effectiveEditorMode === 'studio'
+  ) {
+    return (
+      <>
+        <VisualPageStudio
+          api={api}
+          collection={collection}
+          collections={collections}
+          blocksField={blocksFieldDef}
+          values={values}
+          errors={errors}
+          metaStatus={meta.status}
+          scheduledPublishAt={scheduledPublishAt}
+          dirty={dirty}
+          saving={saving}
+          canEdit={canEdit}
+          aiEnabled={aiEnabled}
+          supportsPresign={supportsPresign}
+          customFields={customFields}
+          localization={localization}
+          activeLocale={activeLocale}
+          onLocaleChange={setActiveLocale}
+          previewUrl={previewUrl}
+          onFieldChange={handleFieldChange}
+          onSave={handleSave}
+          onBack={handleBack}
+          onSwitchToForm={() => setEditorMode('form')}
+          onOpenAiBlocks={openAiBlocksBuilder}
+        />
+        {aiBlocksModal}
+      </>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Sticky Editor Top Bar */}
@@ -1259,6 +1388,16 @@ export function DocumentEditorView({
                 </Button>
               )}
             </Space>
+          )}
+          {blocksFieldDef && blocksFieldDef.type === 'blocks' && (
+            <Button
+              type="primary"
+              ghost
+              icon={<SplitCellsOutlined />}
+              onClick={() => setEditorMode('studio')}
+            >
+              {t.studioOpenBtn}
+            </Button>
           )}
           {aiEnabled && canEdit && aiMenuItems.length > 0 && (
             <Dropdown
@@ -2062,88 +2201,7 @@ export function DocumentEditorView({
         </div>
       </Modal>
 
-      {blocksFieldDef && blocksFieldDef.type === 'blocks' && (
-        <Modal
-          title={t.editorAiBlocksTitle}
-          open={aiBlocksOpen}
-          onCancel={() => {
-            if (aiBusy !== 'blocks') setAiBlocksOpen(false);
-          }}
-          onOk={() => void handleAiGenerateBlocks()}
-          okText={t.editorAiGenerateSections}
-          confirmLoading={aiBusy === 'blocks'}
-          width={600}
-          destroyOnHidden
-        >
-          <div className="space-y-4 pt-2">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium opacity-75">
-                {t.editorAiPageBrief}
-              </label>
-              <Input.TextArea
-                rows={3}
-                value={aiBlocksPrompt}
-                onChange={(e) => setAiBlocksPrompt(e.target.value)}
-                placeholder="e.g. Landing page for a web design agency with hero, key stats, 3 core services, pricing plans, FAQ, and a contact CTA..."
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium opacity-75">
-                {t.editorAiSectionsInclude}
-              </label>
-              <Select
-                mode="multiple"
-                allowClear
-                className="w-full"
-                value={aiBlocksSelectedTypes}
-                onChange={(vals) => setAiBlocksSelectedTypes(vals)}
-                placeholder="Auto-select best sections based on brief"
-                options={blocksFieldDef.blocks.map((b) => ({
-                  label: b.label ?? b.type,
-                  value: b.type,
-                }))}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium opacity-75">
-                  {t.editorAiTone}
-                </label>
-                <Select
-                  className="w-full"
-                  value={aiBlocksTone}
-                  onChange={(val) => setAiBlocksTone(val)}
-                  options={[
-                    { label: 'Editorial', value: 'editorial' },
-                    { label: 'Professional', value: 'professional' },
-                    { label: 'Casual', value: 'casual' },
-                    { label: 'Technical', value: 'technical' },
-                  ]}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium opacity-75">
-                  {t.editorAiApply}
-                </label>
-                <Segmented
-                  block
-                  value={aiBlocksApplyMode}
-                  onChange={(val) =>
-                    setAiBlocksApplyMode(val as 'replace' | 'append')
-                  }
-                  options={[
-                    { label: t.editorAiReplace, value: 'replace' },
-                    { label: t.editorAiAppend, value: 'append' },
-                  ]}
-                />
-              </div>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {aiBlocksModal}
     </div>
   );
 }

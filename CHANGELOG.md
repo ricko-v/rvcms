@@ -2,6 +2,18 @@
 
 All notable changes to `rvcms` are documented here.
 
+## [0.6.0] - 2027-01-02
+
+### Added
+- **Visual Page Studio (`@rvcms/next@0.6.0`, `create-rvcms@0.6.0`)**: Added a Framer/Shopify-style full-screen 3-panel visual page builder (default in Simple Mode for collections with `blocks`, with a 1-click toggle to Form Editor) featuring drag-and-drop Section Layers, `+ Add Section` gallery modal, **Integrated Theme Switcher** (`Entire Website` vs `This Page Only`, AI Theme Designer, and declarative `themeDirty` tracking), collapsible/auto-collapsing responsive side panels, single-row top bar with `EN / ID` localized field unwrapping + locale switcher, authentic `Desktop | Tablet | Mobile` preview frames (`data-rv-studio-viewport`), and hidden floating preview banners inside Studio.
+- **Inline Click-to-Edit Text & 1-Click Photo Replace (`@rvcms/next@0.6.0`)**: Added plain-text `<RVCMSInlineEditable />` editing directly on the canvas (zero `contentEditable` overhead on public RSC pages) across Hero, Split, CTA, Features, Stats, Testimonials, FAQ, and section headings, plus 1-click `Change Photo` / `Ganti Foto` Media Picker pills on Hero, Split, and CTA images.
+- **Per-Section Free Style (`_style`, `@rvcms/core@0.6.0`, `@rvcms/next@0.6.0`)**: Extended every block Zod schema and generated TypeScript block type with optional validated `_style` (`bgColor`, `textColor`, `accentColor`, `paddingY`, `align`, `hidden`). Added pure client theme helpers (`packages/next/src/themes/pure.ts`), high-contrast custom `textColor` inheritance for subtitles/paragraphs across all themes, and `Center`/`Left` alignment support across all Hero layout variants (including `rv-hero-poster`, `rv-hero-split`, and `rv-hero-corporate`).
+- **Contextual AI Copilot per Section (`@rvcms/core@0.6.0`, `@rvcms/next@0.6.0`)**: Added `POST /api/cms/plugins/ai-assistant/edit-block` (`AiEditBlockResult`, `sanitizeAiBlockStyle()`, image URL preservation unless removal is explicitly requested, `'edit-block'` quota/usage metering), `api.aiEditBlock()`, floating toolbar `⚡` shortcut, and Right Inspector `AI` tab with localized Quick Ideas chips, tone selector, 1-click **Undo**, and **Insert New Section Below with AI**.
+
+### Security
+- **Strict `_style` & Inline-Edit Sanitization (`@rvcms/core@0.6.0`, `@rvcms/next@0.6.0`)**: Enforced strict hex regex and enum validation on `_style` in both Zod validation and `sanitizeAiBlockStyle()`, and stripped pasted HTML in `<RVCMSInlineEditable />` to plain text only.
+- **AI `edit-block` Guardrails (`@rvcms/core@0.6.0`)**: Enforced RBAC `allowedRoles`, prompt and section payload size bounds, per-user rate limiting, `checkQuota` (`429 TOO_MANY_REQUESTS`), and `onUsage` metering on `POST /api/cms/plugins/ai-assistant/edit-block`.
+
 ## [0.5.0] - 2027-01-02
 
 ### Added

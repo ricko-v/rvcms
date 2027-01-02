@@ -40,6 +40,7 @@ export type AiQuotaAction =
   | 'translate'
   | 'generate-content'
   | 'generate-blocks'
+  | 'edit-block'
   | 'generate-theme'
   | 'generate-schema';
 
@@ -127,6 +128,13 @@ export interface AiGenerateBlocksResult {
   blocks: Array<Record<string, unknown>>;
   suggestedTitle?: string;
   suggestedExcerpt?: string;
+  provider: string;
+  model: string;
+}
+
+export interface AiEditBlockResult {
+  block: Record<string, unknown>;
+  summary?: string;
   provider: string;
   model: string;
 }
@@ -847,6 +855,113 @@ function sanitizeFieldValue(
     default:
       return { include: false };
   }
+}
+
+const AI_BLOCK_STYLE_HEX_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const AI_REMOVE_IMAGE_PROMPT_RE =
+  /\b(hapus|hilangkan|kosongkan|remove|delete|clear)\b.*\b(foto|gambar|image|photo|avatar|background)\b|\b(foto|gambar|image|photo|avatar|background)\b.*\b(hapus|hilangkan|kosongkan|remove|delete|clear)\b/i;
+
+export function sanitizeAiBlockStyle(
+  raw: unknown,
+): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+
+  for (const key of ['bgColor', 'textColor', 'accentColor'] as const) {
+    const val = src[key];
+    if (typeof val === 'string' && AI_BLOCK_STYLE_HEX_RE.test(val.trim())) {
+      out[key] = val.trim();
+    }
+  }
+  if (
+    src.paddingY === 'compact' ||
+    src.paddingY === 'normal' ||
+    src.paddingY === 'spacious'
+  ) {
+    out.paddingY = src.paddingY;
+  }
+  if (src.align === 'left' || src.align === 'center') {
+    out.align = src.align;
+  }
+  if (typeof src.hidden === 'boolean') {
+    out.hidden = src.hidden;
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function isImageLikeField(field: FieldDefinition): boolean {
+  return (
+    field.type === 'media' || /image|avatar|photo|logo/i.test(field.name)
+  );
+}
+
+function preserveExistingBlockImages(
+  original: Record<string, unknown>,
+  edited: Record<string, unknown>,
+  blockDef: BlockDefinition,
+  prompt: string,
+): Record<string, unknown> {
+  if (AI_REMOVE_IMAGE_PROMPT_RE.test(prompt)) return edited;
+  const result: Record<string, unknown> = { ...edited };
+
+  for (const field of blockDef.fields) {
+    if (isImageLikeField(field)) {
+      const origVal = original[field.name];
+      const nextVal = result[field.name];
+      if (
+        typeof origVal === 'string' &&
+        origVal.trim().length > 0 &&
+        (typeof nextVal !== 'string' || nextVal.trim().length === 0)
+      ) {
+        result[field.name] = origVal;
+      }
+      continue;
+    }
+
+    if (
+      field.type === 'array' &&
+      Array.isArray(original[field.name]) &&
+      Array.isArray(result[field.name])
+    ) {
+      const origArr = original[field.name] as Array<unknown>;
+      const nextArr = result[field.name] as Array<unknown>;
+      const imageSubFields = field.fields.filter(isImageLikeField);
+      if (imageSubFields.length === 0) continue;
+
+      const updatedArr = nextArr.map((item, idx) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return item;
+        }
+        const origItem = origArr[idx];
+        if (
+          !origItem ||
+          typeof origItem !== 'object' ||
+          Array.isArray(origItem)
+        ) {
+          return item;
+        }
+        const origRec = origItem as Record<string, unknown>;
+        const nextRec = { ...(item as Record<string, unknown>) };
+        for (const sub of imageSubFields) {
+          const origSub = origRec[sub.name];
+          const nextSub = nextRec[sub.name];
+          if (
+            typeof origSub === 'string' &&
+            origSub.trim().length > 0 &&
+            (typeof nextSub !== 'string' || nextSub.trim().length === 0)
+          ) {
+            nextRec[sub.name] = origSub;
+          }
+        }
+        return nextRec;
+      });
+      result[field.name] = updatedArr;
+    }
+  }
+
+  return result;
 }
 
 export function sanitizeGeneratedBlocks(
@@ -1936,6 +2051,223 @@ export function aiAssistantPlugin(
             model: provider.model,
           };
           await recordUsage(cms, req, 'generate-blocks', provider);
+          return Response.json(result);
+        },
+      },
+      {
+        method: 'POST',
+        path: '/edit-block',
+        summary: 'Edit a single Page Builder section block and optional _style from a brief',
+        requireAuth: true,
+        handler: async ({ cms, request, req }) => {
+          assertAllowedRole(req);
+          checkRateLimit(req.user?.id);
+          await enforceQuota(cms, req, 'edit-block');
+          const provider = requireProvider();
+          const body = await readJsonPayload(request);
+
+          const collectionSlug =
+            typeof body.collection === 'string' ? body.collection.trim() : '';
+          const fieldName =
+            typeof body.field === 'string' ? body.field.trim() : '';
+          const prompt =
+            typeof body.prompt === 'string' ? body.prompt.trim() : '';
+          const rawBlock = body.block;
+          const locale =
+            typeof body.locale === 'string' && body.locale.trim()
+              ? body.locale.trim()
+              : 'en';
+          const rawTone =
+            typeof body.tone === 'string' ? body.tone.trim() : 'editorial';
+          const tone: AiContentTone =
+            rawTone === 'professional' ||
+            rawTone === 'casual' ||
+            rawTone === 'technical' ||
+            rawTone === 'editorial'
+              ? rawTone
+              : 'editorial';
+
+          if (!collectionSlug || !fieldName || !prompt) {
+            throw new ValidationError([
+              {
+                path: !prompt ? 'prompt' : 'collection',
+                message: 'collection, field, block, and prompt are required.',
+              },
+            ]);
+          }
+          if (prompt.length > maxInputChars) {
+            throw new ValidationError([
+              {
+                path: 'prompt',
+                message: `Prompt exceeds maximum allowed length of ${maxInputChars} characters.`,
+              },
+            ]);
+          }
+          if (
+            !rawBlock ||
+            typeof rawBlock !== 'object' ||
+            Array.isArray(rawBlock)
+          ) {
+            throw new ValidationError([
+              {
+                path: 'block',
+                message: 'block must be a JSON object with a valid blockType.',
+              },
+            ]);
+          }
+          const originalBlock = rawBlock as Record<string, unknown>;
+          const blockType =
+            typeof originalBlock.blockType === 'string'
+              ? originalBlock.blockType.trim()
+              : '';
+          if (!blockType) {
+            throw new ValidationError([
+              {
+                path: 'block.blockType',
+                message: 'block.blockType is required.',
+              },
+            ]);
+          }
+          if (JSON.stringify(originalBlock).length > maxInputChars * 2) {
+            throw new ValidationError([
+              {
+                path: 'block',
+                message: 'Current section payload is too large to edit in one request.',
+              },
+            ]);
+          }
+
+          const col = cms.config.collectionMap.get(collectionSlug);
+          if (!col) {
+            throw new NotFoundError(
+              `Collection "${collectionSlug}" not found.`,
+            );
+          }
+
+          const blocksField = col.fields.find(
+            (f) => f.name === fieldName && f.type === 'blocks',
+          );
+          if (
+            !blocksField ||
+            blocksField.type !== 'blocks' ||
+            blocksField.blocks.length === 0
+          ) {
+            throw new ValidationError([
+              {
+                path: 'field',
+                message: `Field "${fieldName}" on collection "${collectionSlug}" is not a configured blocks field.`,
+              },
+            ]);
+          }
+
+          const targetBlockDef = blocksField.blocks.find(
+            (b) => b.type === blockType,
+          );
+          if (!targetBlockDef) {
+            throw new ValidationError([
+              {
+                path: 'block.blockType',
+                message: `Unknown blockType "${blockType}" for field "${fieldName}".`,
+              },
+            ]);
+          }
+
+          const schemaDesc = describeBlocksSchemaForPrompt([targetBlockDef]);
+          const userPrompt = [
+            `Language/locale: ${locale}`,
+            `Tone: ${tone}`,
+            `Instruction:\n${prompt}`,
+            `Allowed block schema:\n${JSON.stringify(schemaDesc[0], null, 2)}`,
+            `Optional _style schema:\n${JSON.stringify(
+              {
+                bgColor: 'hex string (e.g. "#0f172a")',
+                textColor: 'hex string (e.g. "#f8fafc")',
+                accentColor: 'hex string (e.g. "#38bdf8")',
+                paddingY: '"compact" | "normal" | "spacious"',
+                align: '"left" | "center"',
+                hidden: 'boolean',
+              },
+              null,
+              2,
+            )}`,
+            `Current section block JSON:\n${JSON.stringify(originalBlock, null, 2)}`,
+          ].join('\n\n');
+
+          const raw = await provider.complete({
+            systemPrompt:
+              'You are a senior product designer and copywriter editing ONE existing section block for a visual website builder. Return ONLY a valid JSON object with shape: { "block": { "blockType": "<same blockType>", ...fields, "_style"?: { "bgColor"?: "#...", "textColor"?: "#...", "accentColor"?: "#...", "paddingY"?: "compact"|"normal"|"spacious", "align"?: "left"|"center", "hidden"?: boolean } }, "summary": "<short 1-sentence change summary in the requested language>" }. Rules: (1) Keep blockType identical. (2) Keep existing image/avatar/background/media URLs verbatim unless the instruction explicitly asks to remove or clear them; never invent fake URLs. (3) Only add/modify _style when the instruction asks for visual, color, contrast, spacing, alignment, or visibility changes (ensure readable text contrast). Set "_style": null only if the instruction explicitly asks to reset section style. (4) For "markdown-string" fields, return clean Markdown strings. (5) Do not wrap the response in prose.',
+            userPrompt,
+            jsonMode: true,
+          });
+
+          const parsed = parseAiJsonObject(raw);
+          const candidateObj =
+            parsed.block &&
+            typeof parsed.block === 'object' &&
+            !Array.isArray(parsed.block)
+              ? (parsed.block as Record<string, unknown>)
+              : parsed.blockType === targetBlockDef.type
+                ? parsed
+                : null;
+
+          if (!candidateObj) {
+            throw new RVCMSError(
+              'AI provider did not return a valid edited section block.',
+              'AI_INVALID_RESPONSE',
+              502,
+            );
+          }
+
+          const sanitizedList = sanitizeGeneratedBlocks(
+            [{ ...candidateObj, blockType: targetBlockDef.type }],
+            [targetBlockDef],
+            1,
+          );
+          if (sanitizedList.length === 0) {
+            throw new RVCMSError(
+              'AI provider did not return a valid edited section block.',
+              'AI_INVALID_RESPONSE',
+              502,
+            );
+          }
+
+          const edited = preserveExistingBlockImages(
+            originalBlock,
+            sanitizedList[0]!,
+            targetBlockDef,
+            prompt,
+          );
+
+          if (candidateObj._style === null) {
+            delete edited._style;
+          } else if (
+            candidateObj._style &&
+            typeof candidateObj._style === 'object' &&
+            !Array.isArray(candidateObj._style)
+          ) {
+            const cleanStyle = sanitizeAiBlockStyle(candidateObj._style);
+            if (cleanStyle) {
+              edited._style = cleanStyle;
+            }
+          } else {
+            const existingStyle = sanitizeAiBlockStyle(originalBlock._style);
+            if (existingStyle) {
+              edited._style = existingStyle;
+            }
+          }
+
+          const summary =
+            typeof parsed.summary === 'string' && parsed.summary.trim()
+              ? parsed.summary.trim().slice(0, 240)
+              : undefined;
+
+          const result: AiEditBlockResult = {
+            block: edited,
+            ...(summary ? { summary } : {}),
+            provider: provider.kind,
+            model: provider.model,
+          };
+          await recordUsage(cms, req, 'edit-block', provider);
           return Response.json(result);
         },
       },

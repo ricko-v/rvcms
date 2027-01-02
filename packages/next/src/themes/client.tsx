@@ -630,3 +630,100 @@ export function RVCMSColorModeToggle({
     </button>
   );
 }
+
+export interface RVCMSInlineEditableProps {
+  value: string;
+  placeholder?: string;
+  multiline?: boolean;
+  className?: string;
+  as?: 'span' | 'div' | 'h1' | 'h2' | 'h3' | 'p';
+  onCommit: (nextValue: string) => void;
+}
+
+export function RVCMSInlineEditable({
+  value,
+  placeholder,
+  multiline = false,
+  className,
+  as = 'span',
+  onCommit,
+}: RVCMSInlineEditableProps) {
+  const elRef = useRef<HTMLElement | null>(null);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el || focusedRef.current) return;
+    if (el.textContent !== value) {
+      el.textContent = value;
+    }
+  }, [value]);
+
+  const setRef = (node: HTMLElement | null) => {
+    elRef.current = node;
+    if (node && !focusedRef.current && node.textContent !== value) {
+      node.textContent = value;
+    }
+  };
+
+  const Tag = as;
+
+  return (
+    <Tag
+      ref={setRef as never}
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-multiline={multiline || undefined}
+      data-placeholder={placeholder}
+      className={`rv-inline-editable${className ? ` ${className}` : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        const raw = elRef.current?.textContent ?? '';
+        const cleaned = multiline ? raw.replace(/\r/g, '').trim() : raw.replace(/\s+/g, ' ').trim();
+        if (cleaned !== value) {
+          onCommit(cleaned);
+        }
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          if (elRef.current) {
+            elRef.current.textContent = value;
+          }
+          elRef.current?.blur();
+          return;
+        }
+        if (!multiline && e.key === 'Enter') {
+          e.preventDefault();
+          elRef.current?.blur();
+        }
+      }}
+      onPaste={(e) => {
+        e.preventDefault();
+        const plain = e.clipboardData.getData('text/plain');
+        const sanitized = multiline ? plain.replace(/\r/g, '') : plain.replace(/[\r\n]+/g, ' ');
+        if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+          document.execCommand('insertText', false, sanitized);
+          return;
+        }
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const node = document.createTextNode(sanitized);
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }}
+    />
+  );
+}

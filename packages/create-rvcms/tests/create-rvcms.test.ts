@@ -96,8 +96,8 @@ describe('create-rvcms', () => {
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.dependencies['@rvcms/core']).toBe('^0.5.0');
-    expect(pkg.dependencies['@rvcms/next']).toBe('^0.5.0');
+    expect(pkg.dependencies['@rvcms/core']).toBe('^0.6.0');
+    expect(pkg.dependencies['@rvcms/next']).toBe('^0.6.0');
     expect(pkg.dependencies['@rvcms/db-sqlite']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/storage-local']).toBe('^0.1.0');
     expect(pkg.dependencies['@rvcms/email-smtp']).toBeUndefined();

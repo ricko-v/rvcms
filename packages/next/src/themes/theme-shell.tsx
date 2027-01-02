@@ -10,7 +10,7 @@ import {
   sanitizeSocialLinks,
   type ResolvedSocialLink,
   type RVCMSThemeSocialLinks,
-} from './resolve.js';
+} from './pure.js';
 
 export interface RVCMSThemeNavLink {
   label: string;

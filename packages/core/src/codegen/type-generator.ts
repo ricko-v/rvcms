@@ -63,9 +63,17 @@ function fieldTypeToTs(field: FieldDefinition, indent: string): string {
       if (field.blocks.length === 0) return 'Array<Record<string, unknown>>';
       const nextIndent = `${indent}  `;
       const variants = field.blocks.map((block) => {
+        const hasCustomStyleField = block.fields.some(
+          (bf) => bf.name === '_style',
+        );
         const innerLines = [
           `${nextIndent}  blockType: ${quoteLiteral(block.type)};`,
           ...block.fields.map((child) => renderFieldLine(child, `${nextIndent}  `)),
+          ...(hasCustomStyleField
+            ? []
+            : [
+                `${nextIndent}  _style?: { bgColor?: string; textColor?: string; accentColor?: string; paddingY?: 'compact' | 'normal' | 'spacious'; align?: 'left' | 'center'; hidden?: boolean } | null;`,
+              ]),
         ];
         return `${nextIndent}{\n${innerLines.join('\n')}\n${nextIndent}}`;
       });

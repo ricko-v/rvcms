@@ -1149,4 +1149,176 @@ describe('aiAssistantPlugin', () => {
 
     await cms.close();
   });
+
+  it('edits a single block via POST /edit-block, preserves images, sanitizes _style, and enforces RBAC + quota', async () => {
+    let calls = 0;
+    const metered: Array<{ action: string; provider: string; model: string }> = [];
+    const plugin = aiAssistantPlugin({
+      provider: 'custom',
+      model: 'mock-edit-block-1',
+      maxInputChars: 500,
+      complete: async () =>
+        JSON.stringify({
+          summary: 'Headline sharpened and switched to a dark palette.',
+          block: {
+            blockType: 'hero',
+            heading: 'Launch Faster With Visual Editing',
+            subheading: 'Edit text, photos, and colors directly on your canvas.',
+            // imageUrl omitted on purpose to verify existing image preservation
+            _style: {
+              bgColor: '#0f172a',
+              textColor: '#f8fafc',
+              accentColor: 'not-a-hex',
+              paddingY: 'spacious',
+              align: 'justify',
+            },
+          },
+        }),
+      checkQuota: () => {
+        calls += 1;
+        if (calls > 1) {
+          return { allowed: false, reason: 'Edit block quota exceeded.' };
+        }
+        return { allowed: true };
+      },
+      onUsage: ({ action, provider, model }) => {
+        metered.push({ action, provider, model });
+      },
+    });
+
+    const pagesCol = {
+      slug: 'pages',
+      labels: { singular: 'Page', plural: 'Pages' },
+      fields: [
+        { name: 'title', type: 'text' as const },
+        {
+          name: 'layout',
+          type: 'blocks' as const,
+          blocks: [
+            {
+              type: 'hero',
+              label: 'Hero',
+              fields: [
+                { name: 'heading', type: 'text' as const },
+                { name: 'subheading', type: 'textarea' as const },
+                { name: 'imageUrl', type: 'text' as const },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const cms = createRVCMS(
+      defineConfig({
+        db: new MemoryDatabaseAdapter(),
+        collections: [pagesCol],
+        plugins: [plugin],
+      }),
+    );
+    await cms.init();
+
+    const route = plugin.routes!.find((r) => r.path === '/edit-block')!;
+
+    // Viewer denied (403)
+    await expect(
+      route.handler({
+        ...makeRouteCtx(cms, 'POST', '/edit-block', {
+          collection: 'pages',
+          field: 'layout',
+          prompt: 'Make it darker',
+          block: { blockType: 'hero', heading: 'Hi' },
+        }),
+        req: {
+          user: {
+            id: 'v1',
+            email: 'v@rvcms.dev',
+            name: 'Viewer',
+            role: 'viewer',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    // Unknown blockType (400)
+    await expect(
+      route.handler(
+        makeRouteCtx(cms, 'POST', '/edit-block', {
+          collection: 'pages',
+          field: 'layout',
+          prompt: 'Update copy',
+          block: { blockType: 'unknown_section', heading: 'Hi' },
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Oversized prompt (400)
+    calls = 0;
+    await expect(
+      route.handler(
+        makeRouteCtx(cms, 'POST', '/edit-block', {
+          collection: 'pages',
+          field: 'layout',
+          prompt: 'x'.repeat(600),
+          block: { blockType: 'hero', heading: 'Hi' },
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Reset quota call counter so the valid edit executes as call #1
+    calls = 0;
+
+    const okRes = await route.handler(
+      makeRouteCtx(cms, 'POST', '/edit-block', {
+        collection: 'pages',
+        field: 'layout',
+        locale: 'en',
+        tone: 'professional',
+        prompt: 'Make headline bolder and switch to dark elegant colors',
+        block: {
+          blockType: 'hero',
+          heading: 'Welcome',
+          subheading: 'Old subheading',
+          imageUrl: 'https://cdn.example.com/hero.jpg',
+        },
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    const data = (await okRes.json()) as {
+      block: Record<string, unknown>;
+      summary?: string;
+      provider: string;
+      model: string;
+    };
+    expect(data.summary).toContain('dark palette');
+    expect(data.block.heading).toBe('Launch Faster With Visual Editing');
+    expect(data.block.imageUrl).toBe('https://cdn.example.com/hero.jpg');
+    expect(data.block._style).toEqual({
+      bgColor: '#0f172a',
+      textColor: '#f8fafc',
+      paddingY: 'spacious',
+    });
+    expect(metered).toEqual([
+      { action: 'edit-block', provider: 'custom', model: 'mock-edit-block-1' },
+    ]);
+
+    // Second allowed invocation hits checkQuota -> 429
+    await expect(
+      route.handler(
+        makeRouteCtx(cms, 'POST', '/edit-block', {
+          collection: 'pages',
+          field: 'layout',
+          prompt: 'Shorten headline',
+          block: { blockType: 'hero', heading: 'Hello' },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 429,
+      message: 'Edit block quota exceeded.',
+    });
+
+    await cms.close();
+  });
 });

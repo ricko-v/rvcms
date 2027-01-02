@@ -188,6 +188,68 @@ export interface AdminDictionary {
   menusTypeCustom: string;
   menusTypeCollection: string;
   menusTypeGroup: string;
+  // Visual Page Studio
+  studioOpenBtn: string;
+  studioFormBtn: string;
+  studioTabSections: string;
+  studioTabTheme: string;
+  studioTabContent: string;
+  studioTabStyle: string;
+  studioTabAi: string;
+  studioAiEditTitle: string;
+  studioAiEditPromptLabel: string;
+  studioAiEditPlaceholder: string;
+  studioAiToneLabel: string;
+  studioAiApplyBtn: string;
+  studioAiSuggestionsTitle: string;
+  studioAiInsertTitle: string;
+  studioAiInsertPlaceholder: string;
+  studioAiInsertBtn: string;
+  studioAiEditSectionTooltip: string;
+  studioAiSuccess: string;
+  studioAiInserted: string;
+  studioAiUndoBtn: string;
+  studioAddSection: string;
+  studioAddHere: string;
+  studioInsertSectionTitle: string;
+  studioEmptyTitle: string;
+  studioEmptyDesc: string;
+  studioAddFirstSection: string;
+  studioBuildWithAi: string;
+  studioPageSettings: string;
+  studioClickToEditHint: string;
+  studioThemeScope: string;
+  studioThemeScopeGlobal: string;
+  studioThemeScopePage: string;
+  studioThemeDirtyTag: string;
+  studioStyleShowSection: string;
+  studioStyleBg: string;
+  studioStyleText: string;
+  studioStyleAccent: string;
+  studioStyleAlign: string;
+  studioStyleAlignDefault: string;
+  studioStyleAlignLeft: string;
+  studioStyleAlignCenter: string;
+  studioStylePadding: string;
+  studioStylePadCompact: string;
+  studioStylePadNormal: string;
+  studioStylePadSpacious: string;
+  studioStyleReset: string;
+  studioHiddenBadge: string;
+  studioTitlePlaceholder: string;
+  studioSectionCount: string;
+  studioMoveUp: string;
+  studioMoveDown: string;
+  studioHide: string;
+  studioShow: string;
+  studioOpenLive: string;
+  studioResetColor: string;
+  studioThemeSaved: string;
+  studioAiThemeBtn: string;
+  studioChangePhoto: string;
+  studioInlineHint: string;
+  studioToggleLeftPanel: string;
+  studioToggleRightPanel: string;
   // Media Library
   mediaOptimizeImage: string;
   mediaUploadFiles: string;
@@ -519,6 +581,73 @@ const EN_DICT: AdminDictionary = {
   menusTypeCustom: 'Link / URL',
   menusTypeCollection: 'Collection',
   menusTypeGroup: 'Group Header',
+  // Visual Page Studio
+  studioOpenBtn: 'Visual Studio',
+  studioFormBtn: 'Form Editor',
+  studioTabSections: 'Sections',
+  studioTabTheme: 'Theme',
+  studioTabContent: 'Content',
+  studioTabStyle: 'Style',
+  studioTabAi: 'AI',
+  studioAiEditTitle: 'Edit This Section',
+  studioAiEditPromptLabel: 'What would you like to change?',
+  studioAiEditPlaceholder:
+    'e.g. Make the headline punchier and switch to a dark navy palette...',
+  studioAiToneLabel: 'Tone',
+  studioAiApplyBtn: 'Apply AI Edit',
+  studioAiSuggestionsTitle: 'Quick Ideas',
+  studioAiInsertTitle: 'Insert New Section Below',
+  studioAiInsertPlaceholder:
+    'e.g. Add a 3-column pricing table or customer FAQ...',
+  studioAiInsertBtn: 'Insert with AI',
+  studioAiEditSectionTooltip: 'Edit with AI',
+  studioAiSuccess: 'Section updated by AI',
+  studioAiInserted: 'New section inserted below',
+  studioAiUndoBtn: 'Undo',
+  studioAddSection: 'Add Section',
+  studioAddHere: 'Add section here',
+  studioInsertSectionTitle: 'Choose a Section to Add',
+  studioEmptyTitle: 'Your page is empty',
+  studioEmptyDesc:
+    'Add your first section below or let AI draft the full page structure for you.',
+  studioAddFirstSection: 'Add First Section',
+  studioBuildWithAi: 'Build with AI',
+  studioPageSettings: 'Page Settings',
+  studioClickToEditHint:
+    'Click any section on the canvas (or in the left list) to edit its text, photos, and colors.',
+  studioThemeScope: 'Apply theme to',
+  studioThemeScopeGlobal: 'Entire Website',
+  studioThemeScopePage: 'This Page Only',
+  studioThemeDirtyTag: 'Theme unsaved',
+  studioStyleShowSection: 'Show section on website',
+  studioStyleBg: 'Background Color',
+  studioStyleText: 'Text Color',
+  studioStyleAccent: 'Button / Accent Color',
+  studioStyleAlign: 'Alignment',
+  studioStyleAlignDefault: 'Default',
+  studioStyleAlignLeft: 'Left',
+  studioStyleAlignCenter: 'Center',
+  studioStylePadding: 'Vertical Spacing',
+  studioStylePadCompact: 'Compact',
+  studioStylePadNormal: 'Normal',
+  studioStylePadSpacious: 'Spacious',
+  studioStyleReset: 'Reset Section Style',
+  studioHiddenBadge: 'Hidden',
+  studioTitlePlaceholder: 'Page title...',
+  studioSectionCount: 'section(s)',
+  studioMoveUp: 'Move up',
+  studioMoveDown: 'Move down',
+  studioHide: 'Hide',
+  studioShow: 'Show',
+  studioOpenLive: 'Live',
+  studioResetColor: 'Clear',
+  studioThemeSaved: 'Theme changes saved',
+  studioAiThemeBtn: 'AI Design Theme',
+  studioChangePhoto: 'Change Photo',
+  studioInlineHint:
+    'Tip: Click any headline, text, or photo directly on the canvas to edit in place.',
+  studioToggleLeftPanel: 'Toggle sections & theme panel',
+  studioToggleRightPanel: 'Toggle inspector panel',
   // Media Library
   mediaOptimizeImage: 'Optimize Image',
   mediaUploadFiles: 'Upload Files',
@@ -854,6 +983,73 @@ const ID_DICT: AdminDictionary = {
   menusTypeCustom: 'Link / URL',
   menusTypeCollection: 'Koleksi',
   menusTypeGroup: 'Grup Header',
+  // Visual Page Studio
+  studioOpenBtn: 'Visual Studio',
+  studioFormBtn: 'Editor Form',
+  studioTabSections: 'Seksi',
+  studioTabTheme: 'Tema',
+  studioTabContent: 'Konten',
+  studioTabStyle: 'Gaya',
+  studioTabAi: 'AI',
+  studioAiEditTitle: 'Edit Seksi Ini',
+  studioAiEditPromptLabel: 'Apa yang ingin Anda ubah?',
+  studioAiEditPlaceholder:
+    'Mis. buat judul lebih tajam dan ganti warna jadi gelap elegan...',
+  studioAiToneLabel: 'Gaya Bahasa',
+  studioAiApplyBtn: 'Terapkan Edit AI',
+  studioAiSuggestionsTitle: 'Ide Cepat',
+  studioAiInsertTitle: 'Sisipkan Seksi Baru di Bawah',
+  studioAiInsertPlaceholder:
+    'Mis. tambah tabel harga 3 paket atau FAQ pelanggan...',
+  studioAiInsertBtn: 'Sisipkan dengan AI',
+  studioAiEditSectionTooltip: 'Edit dengan AI',
+  studioAiSuccess: 'Seksi diperbarui oleh AI',
+  studioAiInserted: 'Seksi baru disisipkan di bawah',
+  studioAiUndoBtn: 'Batalkan',
+  studioAddSection: 'Tambah Seksi',
+  studioAddHere: 'Tambah seksi di sini',
+  studioInsertSectionTitle: 'Pilih Seksi untuk Ditambahkan',
+  studioEmptyTitle: 'Halaman ini masih kosong',
+  studioEmptyDesc:
+    'Tambahkan seksi pertama Anda di bawah atau biarkan AI menyusun seluruh struktur halaman.',
+  studioAddFirstSection: 'Tambah Seksi Pertama',
+  studioBuildWithAi: 'Susun dengan AI',
+  studioPageSettings: 'Pengaturan Halaman',
+  studioClickToEditHint:
+    'Klik seksi mana saja di canvas (atau di daftar kiri) untuk mengubah teks, foto, dan warna.',
+  studioThemeScope: 'Terapkan tema ke',
+  studioThemeScopeGlobal: 'Seluruh Website',
+  studioThemeScopePage: 'Halaman Ini Saja',
+  studioThemeDirtyTag: 'Tema belum disimpan',
+  studioStyleShowSection: 'Tampilkan seksi di website',
+  studioStyleBg: 'Warna Latar Seksi',
+  studioStyleText: 'Warna Teks',
+  studioStyleAccent: 'Warna Tombol / Aksen',
+  studioStyleAlign: 'Perataan Teks',
+  studioStyleAlignDefault: 'Bawaan',
+  studioStyleAlignLeft: 'Kiri',
+  studioStyleAlignCenter: 'Tengah',
+  studioStylePadding: 'Jarak Vertikal',
+  studioStylePadCompact: 'Ringkas',
+  studioStylePadNormal: 'Normal',
+  studioStylePadSpacious: 'Lega',
+  studioStyleReset: 'Reset Gaya Seksi',
+  studioHiddenBadge: 'Tersembunyi',
+  studioTitlePlaceholder: 'Judul halaman...',
+  studioSectionCount: 'seksi',
+  studioMoveUp: 'Geser ke atas',
+  studioMoveDown: 'Geser ke bawah',
+  studioHide: 'Sembunyikan',
+  studioShow: 'Tampilkan',
+  studioOpenLive: 'Live',
+  studioResetColor: 'Hapus',
+  studioThemeSaved: 'Perubahan tema disimpan',
+  studioAiThemeBtn: 'AI Desain Tema',
+  studioChangePhoto: 'Ganti Foto',
+  studioInlineHint:
+    'Tips: Klik judul, teks, atau foto langsung di canvas untuk mengedit di tempat.',
+  studioToggleLeftPanel: 'Buka/tutup panel seksi & tema',
+  studioToggleRightPanel: 'Buka/tutup panel pengaturan',
   // Media Library
   mediaOptimizeImage: 'Optimasi Gambar',
   mediaUploadFiles: 'Unggah File',

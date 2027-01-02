@@ -15,10 +15,12 @@ import {
   RVCMSBlockRenderer,
   RVCMSThemeShell,
   getThemeHtmlProps,
+  resolveClientSiteTheme,
   resolveSiteNavLinks,
   resolveSiteThemeForRequest,
   safeThemeHref,
   safeThemeMediaUrl,
+  sanitizeBlockStyle,
   sanitizeGaMeasurementId,
   sanitizeMetaPixelId,
   sanitizeSocialLinks,
@@ -726,5 +728,120 @@ describe('@rvcms/next/themes', () => {
       { label: 'Docs', href: 'https://example.com', openInNewTab: true },
       { label: 'Bad', href: '#' },
     ]);
+  });
+
+  it('sanitizes per-section _style, hides hidden blocks unless previewing, and resolves client themes purely', () => {
+    expect(
+      sanitizeBlockStyle({
+        bgColor: '#111827',
+        textColor: '#f8fafc',
+        accentColor: '#38bdf8',
+        paddingY: 'spacious',
+        align: 'center',
+        hidden: true,
+      }),
+    ).toEqual({
+      bgColor: '#111827',
+      textColor: '#f8fafc',
+      accentColor: '#38bdf8',
+      paddingY: 'spacious',
+      align: 'center',
+      hidden: true,
+    });
+
+    expect(
+      sanitizeBlockStyle({
+        bgColor: 'red; url(evil)',
+        paddingY: 'gigantic',
+        align: 'justify',
+        hidden: false,
+      }),
+    ).toBeNull();
+
+    const theme = resolveClientSiteTheme(DEFAULT_SITE_THEMES[0]!, {
+      colorMode: 'dark',
+      accent: '#fde047',
+    });
+    expect(theme.layout.colorMode).toBe('dark');
+    expect(theme.tokens.accent).toBe('#fde047');
+    expect(theme.tokens.accentInk).toBe('#0b1220');
+
+    const blocks = [
+      {
+        blockType: 'cta',
+        heading: 'Styled CTA',
+        buttonLabel: 'Go',
+        buttonUrl: '/#go',
+        _style: {
+          bgColor: '#0f172a',
+          textColor: '#f8fafc',
+          accentColor: '#38bdf8',
+          paddingY: 'spacious',
+          align: 'center',
+        },
+      },
+      {
+        blockType: 'faq',
+        heading: 'Hidden FAQ',
+        items: [{ question: 'Q?', answer: 'A!' }],
+        _style: { hidden: true },
+      },
+    ];
+
+    const pubHtml = renderToStaticMarkup(
+      createElement(RVCMSBlockRenderer, { blocks, theme }),
+    );
+    expect(pubHtml).toContain('--rv-block-bg:#0f172a');
+    expect(pubHtml).toContain('--rv-block-ink:#f8fafc');
+    expect(pubHtml).toContain('--rv-block-accent:#38bdf8');
+    expect(pubHtml).toContain('data-rv-block-pad="spacious"');
+    expect(pubHtml).toContain('data-rv-block-align="center"');
+    expect(pubHtml).not.toContain('Hidden FAQ');
+
+    const studioHtml = renderToStaticMarkup(
+      createElement(RVCMSBlockRenderer, {
+        blocks,
+        theme,
+        showHiddenBlocks: true,
+      }),
+    );
+    expect(studioHtml).toContain('Hidden FAQ');
+    expect(studioHtml).toContain('data-rv-block-hidden="true"');
+
+    // Public render has zero contenteditable markup
+    expect(pubHtml).not.toContain('contenteditable');
+    expect(pubHtml).not.toContain('rv-studio-img-pill');
+
+    // Inline editing render enables plain-text editing & photo picker pill
+    const inlineHtml = renderToStaticMarkup(
+      createElement(RVCMSBlockRenderer, {
+        blocks: [
+          {
+            blockType: 'hero',
+            badge: 'Live',
+            headline: 'Edit Me',
+            subtitle: 'Sub copy',
+            ctaLabel: 'Go',
+            ctaUrl: '/#go',
+          },
+          {
+            blockType: 'split',
+            heading: 'Split Visual',
+            body: 'Body text',
+          },
+        ],
+        theme,
+        inlineEdit: {
+          onChangeField: () => {},
+          onChangeArrayItemField: () => {},
+          onPickImage: () => {},
+          changePhotoLabel: 'Ganti Foto',
+        },
+      }),
+    );
+    expect(inlineHtml).toContain('rv-inline-editable');
+    expect(inlineHtml).toContain('contentEditable="true"');
+    expect(inlineHtml).toContain('rv-studio-img-pill');
+    expect(inlineHtml).toContain('Ganti Foto');
   });
 });

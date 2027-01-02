@@ -2632,3 +2632,247 @@
 .rv-theme-root:has(.rv-theme-preview-banner) .rv-whatsapp-fab {
   bottom: 4.5rem;
 }
+
+/* ============================================================================
+ * Per-section `_style` overrides (Visual Page Studio)
+ * ============================================================================ */
+
+.rv-theme-root .rv-block-wrap {
+  position: relative;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-hidden="true"] {
+  opacity: 0.42;
+  filter: grayscale(0.4);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-bg="custom"] {
+  background-color: var(--rv-block-bg);
+  border-radius: var(--rv-radius);
+  padding: clamp(0.75rem, 2.5vw, 1.5rem) clamp(1rem, 3vw, 2rem);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-bg="custom"] > section {
+  background: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] {
+  --rv-ink: var(--rv-block-ink);
+  --rv-muted: color-mix(in srgb, var(--rv-block-ink) 84%, transparent);
+  --rv-subtle: color-mix(in srgb, var(--rv-block-ink) 70%, transparent);
+  color: var(--rv-block-ink);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] .rv-hero-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] .rv-section-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] .rv-cta-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] p {
+  color: color-mix(in srgb, var(--rv-block-ink) 84%, transparent);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-ink="custom"] .rv-eyebrow {
+  color: var(--rv-block-ink);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-accent="custom"] {
+  --rv-accent: var(--rv-block-accent);
+  --rv-accent-ink: var(--rv-block-accent-ink);
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="compact"] > .rv-section-space,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="compact"] > .rv-hero,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="compact"] > .rv-cta-banner,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="compact"] > .rv-split,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="compact"] > .rv-richtext-card {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="spacious"] > .rv-section-space,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="spacious"] > .rv-hero,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="spacious"] > .rv-cta-banner,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="spacious"] > .rv-split,
+.rv-theme-root .rv-block-wrap[data-rv-block-pad="spacious"] > .rv-richtext-card {
+  padding-top: 4.5rem;
+  padding-bottom: 4.5rem;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-section-header,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-inner,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-poster-main,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-poster-side,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-section-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-cta-inner,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-cta-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-richtext-rail {
+  text-align: center;
+  margin-inline: auto;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-poster,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-split,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-corporate {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-poster-side {
+  border-left: none;
+  padding-left: 0;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-eyebrow,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-hero-actions,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="center"] .rv-cta-actions {
+  justify-content: center;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-section-header,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-hero,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-hero-inner,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-hero-subtitle,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-cta-inner {
+  text-align: left;
+  margin-inline: 0;
+}
+
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-eyebrow,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-hero-actions,
+.rv-theme-root .rv-block-wrap[data-rv-block-align="left"] .rv-cta-actions {
+  justify-content: flex-start;
+}
+
+.rv-studio-canvas .rv-theme-root {
+  min-height: 100%;
+}
+
+/* Authentic viewport-scoped preview frames inside Visual Page Studio */
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-header-inner {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-nav {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  order: 3;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-main {
+  padding: 1.5rem 1rem 2.5rem;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-hero-poster,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-hero-split,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-hero-corporate {
+  grid-template-columns: 1fr;
+  padding: 1.5rem 1rem;
+  gap: 1.25rem;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-hero-poster-side {
+  border-left: none;
+  padding-left: 0;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-hero-title {
+  font-size: 2rem;
+  line-height: 1.06;
+  overflow-wrap: anywhere;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-grid-3,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-grid-2,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-stats-grid,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-bento-grid,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-pricing-grid,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-split,
+.rv-studio-canvas [data-rv-studio-viewport="mobile"] .rv-footer-inner {
+  grid-template-columns: 1fr;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-hero-poster,
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-hero-split,
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-hero-corporate {
+  grid-template-columns: 1fr;
+  padding: 2.25rem 1.75rem;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-hero-poster-side {
+  border-left: none;
+  padding-left: 0;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-hero-title {
+  font-size: clamp(2rem, 5vw, 3.1rem);
+  overflow-wrap: anywhere;
+}
+
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-grid-3,
+.rv-studio-canvas [data-rv-studio-viewport="tablet"] .rv-pricing-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Inline Click-to-Edit & 1-Click Photo Replace (Visual Page Studio) */
+.rv-theme-root .rv-inline-editable {
+  cursor: text;
+  border-radius: 4px;
+  outline: 1px dashed transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rv-theme-root .rv-inline-editable:hover {
+  outline-color: color-mix(in srgb, var(--rv-accent) 55%, transparent);
+}
+
+.rv-theme-root .rv-inline-editable:focus {
+  outline: 2px solid var(--rv-accent);
+  background-color: color-mix(in srgb, var(--rv-accent) 8%, transparent);
+}
+
+.rv-theme-root .rv-inline-editable:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.rv-theme-root .rv-studio-img-editable {
+  position: relative;
+}
+
+.rv-theme-root .rv-studio-img-pill {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: 0.88;
+  transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+}
+
+.rv-theme-root .rv-studio-img-pill:hover {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.96);
+  transform: translateY(-1px);
+}

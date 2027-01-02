@@ -5,6 +5,30 @@ import type { FieldDefinition } from '../types/fields.js';
 import type { CollectionConfig, GlobalConfig } from '../types/schema.js';
 
 const SLUG_VALUE_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const BLOCK_STYLE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+const optionalHexColor = z
+  .union([
+    z.string().trim().regex(BLOCK_STYLE_HEX_RE, 'Expected a valid hex color'),
+    z.literal(''),
+    z.null(),
+  ])
+  .optional()
+  .transform((val) =>
+    typeof val === 'string' && val.trim() ? val.trim() : undefined,
+  );
+
+const blockStyleSchema = z
+  .object({
+    bgColor: optionalHexColor,
+    textColor: optionalHexColor,
+    accentColor: optionalHexColor,
+    paddingY: z.enum(['compact', 'normal', 'spacious']).optional(),
+    align: z.enum(['left', 'center']).optional(),
+    hidden: z.boolean().optional(),
+  })
+  .optional()
+  .nullable();
 
 export interface BuildFieldsSchemaOptions {
   partial?: boolean;
@@ -152,8 +176,12 @@ function buildFieldSchema(
           includeStatus: false,
           mode,
         });
+        const hasCustomStyleField = block.fields.some(
+          (bf) => bf.name === '_style',
+        );
         return inner.extend({
           blockType: z.literal(block.type),
+          ...(hasCustomStyleField ? {} : { _style: blockStyleSchema }),
         });
       });
 

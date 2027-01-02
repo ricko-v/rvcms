@@ -1,8 +1,17 @@
 import type { ResolvedSiteTheme } from '@rvcms/core';
 import type { ComponentType, ReactNode } from 'react';
 import { rvcmsBlockProps } from '../visual-editing/protocol.js';
-import { RVCMSFormEmbed, RVCMSGalleryLightbox, type RVCMSGalleryItem } from './client.js';
-import { safeThemeHref, safeThemeMediaUrl } from './resolve.js';
+import {
+  RVCMSFormEmbed,
+  RVCMSGalleryLightbox,
+  RVCMSInlineEditable,
+  type RVCMSGalleryItem,
+} from './client.js';
+import {
+  getBlockWrapperStyleProps,
+  safeThemeHref,
+  safeThemeMediaUrl,
+} from './pure.js';
 
 export type RVCMSBlockRecord = {
   blockType?: string;
@@ -221,11 +230,13 @@ function SectionHeader({
   heading,
   headingId,
   showLines,
+  editableHeading,
 }: {
   eyebrow: string;
   heading?: string;
   headingId?: string;
   showLines: boolean;
+  editableHeading?: ReactNode;
 }) {
   return (
     <div className="rv-section-header">
@@ -234,7 +245,11 @@ function SectionHeader({
         <span>{eyebrow}</span>
         {showLines ? <span className="rv-eyebrow-line" aria-hidden="true" /> : null}
       </div>
-      {heading ? (
+      {editableHeading !== undefined ? (
+        <h2 id={headingId} className="rv-section-title">
+          {editableHeading}
+        </h2>
+      ) : heading ? (
         <h2 id={headingId} className="rv-section-title">
           {heading}
         </h2>
@@ -265,6 +280,27 @@ function localizeHref(href: string, activeLocale: string): string {
   return `${beforeHash || '/'}${sep}lang=id${hash}`;
 }
 
+export interface RVCMSBlockWrapperContext {
+  index: number;
+  block: RVCMSBlockRecord;
+  blockType: string;
+  hidden: boolean;
+  children: ReactNode;
+}
+
+export interface RVCMSInlineEditConfig {
+  onChangeField: (blockIndex: number, fieldKey: string, value: string) => void;
+  onChangeArrayItemField?: (
+    blockIndex: number,
+    arrayField: string,
+    itemIndex: number,
+    itemKey: string,
+    value: string,
+  ) => void;
+  onPickImage?: (blockIndex: number, fieldKey: string) => void;
+  changePhotoLabel?: string;
+}
+
 export interface RVCMSBlockRendererProps {
   blocks: unknown;
   theme: ResolvedSiteTheme;
@@ -274,6 +310,9 @@ export interface RVCMSBlockRendererProps {
   fieldName?: string;
   apiBasePath?: string;
   showAllPostsLink?: boolean;
+  showHiddenBlocks?: boolean;
+  renderBlockWrapper?: (ctx: RVCMSBlockWrapperContext) => ReactNode;
+  inlineEdit?: RVCMSInlineEditConfig;
 }
 
 export function RVCMSBlockRenderer({
@@ -285,6 +324,9 @@ export function RVCMSBlockRenderer({
   fieldName = 'sections',
   apiBasePath = '/api/cms',
   showAllPostsLink = false,
+  showHiddenBlocks = false,
+  renderBlockWrapper,
+  inlineEdit,
 }: RVCMSBlockRendererProps) {
   const blocks = Array.isArray(rawBlocks)
     ? (rawBlocks as RVCMSBlockRecord[])
@@ -312,11 +354,22 @@ export function RVCMSBlockRenderer({
         const blockType = typeof block.blockType === 'string' ? block.blockType : undefined;
         const key = `${blockType ?? 'block'}-${idx}`;
         const sectionId = getAnchorId(blockType);
+        const wrapStyle = getBlockWrapperStyleProps(block._style);
+
+        if (wrapStyle.hidden && !showHiddenBlocks) {
+          return null;
+        }
 
         const CustomOverride = blockType ? components?.[blockType] : undefined;
         if (CustomOverride) {
-          return (
-            <div key={key} {...rvcmsBlockProps(fieldName, idx, blockType)}>
+          const inner = (
+            <div
+              key={key}
+              className={wrapStyle.className}
+              style={wrapStyle.style}
+              {...wrapStyle.dataAttrs}
+              {...rvcmsBlockProps(fieldName, idx, blockType)}
+            >
               <CustomOverride
                 block={block}
                 index={idx}
@@ -327,58 +380,181 @@ export function RVCMSBlockRenderer({
               />
             </div>
           );
+          if (renderBlockWrapper) {
+            return (
+              <div key={key}>
+                {renderBlockWrapper({
+                  index: idx,
+                  block,
+                  blockType: blockType ?? 'custom',
+                  hidden: wrapStyle.hidden,
+                  children: inner,
+                })}
+              </div>
+            );
+          }
+          return inner;
         }
+
+        const photoBtnLabel =
+          inlineEdit?.changePhotoLabel ??
+          (activeLocale === 'id' ? 'Ganti Foto' : 'Change Photo');
+
+        const editableField = (
+          keyName: string,
+          val: string,
+          opts?: { placeholder?: string; multiline?: boolean },
+        ): ReactNode =>
+          inlineEdit ? (
+            <RVCMSInlineEditable
+              value={val}
+              placeholder={opts?.placeholder}
+              multiline={opts?.multiline}
+              onCommit={(nextVal) => inlineEdit.onChangeField(idx, keyName, nextVal)}
+            />
+          ) : (
+            val
+          );
+
+        const editableItemField = (
+          arrayField: string,
+          itemIndex: number,
+          itemKey: string,
+          val: string,
+          opts?: { placeholder?: string; multiline?: boolean },
+        ): ReactNode =>
+          inlineEdit?.onChangeArrayItemField ? (
+            <RVCMSInlineEditable
+              value={val}
+              placeholder={opts?.placeholder}
+              multiline={opts?.multiline}
+              onCommit={(nextVal) =>
+                inlineEdit.onChangeArrayItemField!(
+                  idx,
+                  arrayField,
+                  itemIndex,
+                  itemKey,
+                  nextVal,
+                )
+              }
+            />
+          ) : (
+            val
+          );
+
+        const renderPhotoPill = (fieldKey: string): ReactNode =>
+          inlineEdit?.onPickImage ? (
+            <button
+              type="button"
+              className="rv-studio-img-pill"
+              onClick={(e) => {
+                e.stopPropagation();
+                inlineEdit.onPickImage!(idx, fieldKey);
+              }}
+            >
+              <span>{photoBtnLabel}</span>
+            </button>
+          ) : null;
+
+        const renderSectionHeading = (eyebrow: string, headingText?: string, headingId?: string) => (
+          <SectionHeader
+            eyebrow={eyebrow}
+            heading={headingText}
+            headingId={headingId}
+            showLines={showEyebrowLines}
+            editableHeading={
+              inlineEdit
+                ? editableField('heading', headingText ?? '', {
+                    placeholder: activeLocale === 'id' ? 'Judul seksi...' : 'Section heading...',
+                  })
+                : undefined
+            }
+          />
+        );
 
         const content = (() => {
           switch (blockType) {
             case 'hero': {
-              const headline = String(block.headline ?? block.heading ?? '');
-              const subtitle = String(block.subtitle ?? block.subheading ?? '').trim();
-              const badge = typeof block.badge === 'string' ? block.badge.trim() : '';
+              const headlineRaw = String(block.headline ?? block.heading ?? '');
+              const headlineKey =
+                block.headline !== undefined ? 'headline' : block.heading !== undefined ? 'heading' : 'headline';
+              const subtitleRaw = String(block.subtitle ?? block.subheading ?? '').trim();
+              const subtitleKey =
+                block.subtitle !== undefined ? 'subtitle' : block.subheading !== undefined ? 'subheading' : 'subtitle';
+              const badgeRaw = typeof block.badge === 'string' ? block.badge.trim() : '';
+              const ctaLabelRaw = String(block.ctaLabel || t.getStarted);
               const ctaUrl = typeof block.ctaUrl === 'string' ? block.ctaUrl.trim() : '';
               const heroImageUrl = safeThemeMediaUrl(block.imageUrl);
               const heroImageAlt =
                 typeof block.imageAlt === 'string' && block.imageAlt.trim()
                   ? block.imageAlt.trim()
-                  : headline || 'Hero visual';
+                  : headlineRaw || 'Hero visual';
               const heroStyle = theme.layout.heroStyle;
               const sectionLayout = theme.layout.sectionLayout ?? 'classic-grid';
+
+              const badgeNode =
+                badgeRaw || inlineEdit ? (
+                  <span className="rv-badge">
+                    <span className="rv-badge-dot" aria-hidden="true" />
+                    <span>
+                      {editableField('badge', badgeRaw, {
+                        placeholder: activeLocale === 'id' ? 'Label...' : 'Badge...',
+                      })}
+                    </span>
+                  </span>
+                ) : null;
+
+              const headlineNode = (
+                <h1 className="rv-hero-title">
+                  {editableField(
+                    headlineKey,
+                    headlineRaw || (inlineEdit ? '' : 'Build faster with rvcms'),
+                    { placeholder: 'Build faster with rvcms' },
+                  )}
+                </h1>
+              );
+
+              const subtitleNode =
+                subtitleRaw || inlineEdit ? (
+                  <p className="rv-hero-subtitle">
+                    {editableField(subtitleKey, subtitleRaw, {
+                      placeholder: activeLocale === 'id' ? 'Subjudul...' : 'Subtitle...',
+                      multiline: true,
+                    })}
+                  </p>
+                ) : null;
+
+              const ctaNode = ctaUrl ? (
+                <div className="rv-hero-actions">
+                  <a
+                    href={localizeHref(ctaUrl, activeLocale)}
+                    className="rv-btn rv-btn-lg"
+                  >
+                    <span>{editableField('ctaLabel', ctaLabelRaw)}</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                </div>
+              ) : null;
 
               if (heroStyle === 'bold-brutalist') {
                 return (
                   <section id={sectionId} className="rv-hero rv-hero-poster rv-section-block">
                     <div className="rv-hero-poster-main">
-                      {badge ? (
-                        <span className="rv-badge">
-                          <span className="rv-badge-dot" aria-hidden="true" />
-                          <span>{badge}</span>
-                        </span>
-                      ) : null}
-                      <h1 className="rv-hero-title">
-                        {headline || 'Build faster with rvcms'}
-                      </h1>
+                      {badgeNode}
+                      {headlineNode}
                     </div>
                     <div className="rv-hero-poster-side">
-                      {subtitle ? <p className="rv-hero-subtitle">{subtitle}</p> : null}
-                      {ctaUrl ? (
-                        <div className="rv-hero-actions">
-                          <a
-                            href={localizeHref(ctaUrl, activeLocale)}
-                            className="rv-btn rv-btn-lg"
-                          >
-                            <span>{String(block.ctaLabel || t.getStarted)}</span>
-                            <span aria-hidden="true">→</span>
-                          </a>
-                        </div>
-                      ) : null}
+                      {subtitleNode}
+                      {ctaNode}
                     </div>
                     {heroImageUrl ? (
-                      <div className="rv-hero-poster-media">
+                      <div className={`rv-hero-poster-media${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}>
                         <img
                           src={heroImageUrl}
                           alt={heroImageAlt}
                           className="rv-hero-media-img"
                         />
+                        {renderPhotoPill('imageUrl')}
                       </div>
                     ) : null}
                   </section>
@@ -389,31 +565,14 @@ export function RVCMSBlockRenderer({
                 return (
                   <section id={sectionId} className="rv-hero rv-hero-split rv-section-block">
                     <div className="rv-hero-split-copy">
-                      {badge ? (
-                        <span className="rv-badge">
-                          <span className="rv-badge-dot" aria-hidden="true" />
-                          <span>{badge}</span>
-                        </span>
-                      ) : null}
-                      <h1 className="rv-hero-title">
-                        {headline || 'Build faster with rvcms'}
-                      </h1>
-                      {subtitle ? <p className="rv-hero-subtitle">{subtitle}</p> : null}
-                      {ctaUrl ? (
-                        <div className="rv-hero-actions">
-                          <a
-                            href={localizeHref(ctaUrl, activeLocale)}
-                            className="rv-btn rv-btn-lg"
-                          >
-                            <span>{String(block.ctaLabel || t.getStarted)}</span>
-                            <span aria-hidden="true">→</span>
-                          </a>
-                        </div>
-                      ) : null}
+                      {badgeNode}
+                      {headlineNode}
+                      {subtitleNode}
+                      {ctaNode}
                     </div>
                     <div
-                      className="rv-hero-split-visual"
-                      aria-hidden={heroImageUrl ? undefined : true}
+                      className={`rv-hero-split-visual${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}
+                      aria-hidden={heroImageUrl || inlineEdit?.onPickImage ? undefined : true}
                     >
                       {heroImageUrl ? (
                         <div className="rv-split-frame">
@@ -440,6 +599,7 @@ export function RVCMSBlockRenderer({
                           </div>
                         </div>
                       )}
+                      {renderPhotoPill('imageUrl')}
                     </div>
                   </section>
                 );
@@ -452,36 +612,20 @@ export function RVCMSBlockRenderer({
                 return (
                   <section id={sectionId} className="rv-hero rv-hero-corporate rv-section-block">
                     <div className="rv-hero-corporate-copy">
-                      {badge ? (
-                        <span className="rv-badge">
-                          <span className="rv-badge-dot" aria-hidden="true" />
-                          <span>{badge}</span>
-                        </span>
-                      ) : null}
-                      <h1 className="rv-hero-title">
-                        {headline || 'Build faster with rvcms'}
-                      </h1>
-                      {subtitle ? <p className="rv-hero-subtitle">{subtitle}</p> : null}
-                      {ctaUrl ? (
-                        <div className="rv-hero-actions">
-                          <a
-                            href={localizeHref(ctaUrl, activeLocale)}
-                            className="rv-btn rv-btn-lg"
-                          >
-                            <span>{String(block.ctaLabel || t.getStarted)}</span>
-                            <span aria-hidden="true">→</span>
-                          </a>
-                        </div>
-                      ) : null}
+                      {badgeNode}
+                      {headlineNode}
+                      {subtitleNode}
+                      {ctaNode}
                     </div>
                     <aside className="rv-hero-corporate-panel">
                       {heroImageUrl ? (
-                        <div className="rv-hero-corporate-media">
+                        <div className={`rv-hero-corporate-media${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}>
                           <img
                             src={heroImageUrl}
                             alt={heroImageAlt}
                             className="rv-hero-media-img"
                           />
+                          {renderPhotoPill('imageUrl')}
                         </div>
                       ) : null}
                       <div className="rv-corporate-panel-title">
@@ -503,35 +647,19 @@ export function RVCMSBlockRenderer({
               return (
                 <section id={sectionId} className="rv-hero rv-section-block">
                   <div className="rv-hero-inner">
-                    {badge ? (
-                      <span className="rv-badge">
-                        <span className="rv-badge-dot" aria-hidden="true" />
-                        <span>{badge}</span>
-                      </span>
-                    ) : null}
-                    <h1 className="rv-hero-title">
-                      {headline || 'Build faster with rvcms'}
-                    </h1>
-                    {subtitle ? <p className="rv-hero-subtitle">{subtitle}</p> : null}
-                    {ctaUrl ? (
-                      <div className="rv-hero-actions">
-                        <a
-                          href={localizeHref(ctaUrl, activeLocale)}
-                          className="rv-btn rv-btn-lg"
-                        >
-                          <span>{String(block.ctaLabel || t.getStarted)}</span>
-                          <span aria-hidden="true">→</span>
-                        </a>
-                      </div>
-                    ) : null}
+                    {badgeNode}
+                    {headlineNode}
+                    {subtitleNode}
+                    {ctaNode}
                   </div>
                   {heroImageUrl ? (
-                    <div className="rv-hero-media">
+                    <div className={`rv-hero-media${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}>
                       <img
                         src={heroImageUrl}
                         alt={heroImageAlt}
                         className="rv-hero-media-img"
                       />
+                      {renderPhotoPill('imageUrl')}
                     </div>
                   ) : null}
                   {showTrustStrip ? (
@@ -563,11 +691,7 @@ export function RVCMSBlockRenderer({
                   : undefined;
               return (
                 <section id={sectionId} className="rv-section-block rv-section-space">
-                  <SectionHeader
-                    eyebrow={t.capabilities}
-                    heading={heading}
-                    showLines={showEyebrowLines}
-                  />
+                  {renderSectionHeading(t.capabilities, heading)}
                   <div className="rv-features-grid">
                     {items.map((item, i) => {
                       const itemImageUrl = safeThemeMediaUrl(item.imageUrl);
@@ -585,9 +709,18 @@ export function RVCMSBlockRenderer({
                           <span className="rv-feature-index">
                             {String(i + 1).padStart(2, '0')}
                           </span>
-                          <h3 className="rv-feature-title">{String(item.title ?? '')}</h3>
-                          {typeof item.description === 'string' && item.description.trim() ? (
-                            <p className="rv-feature-desc">{item.description}</p>
+                          <h3 className="rv-feature-title">
+                            {editableItemField('items', i, 'title', String(item.title ?? ''), {
+                              placeholder: 'Title',
+                            })}
+                          </h3>
+                          {typeof item.description === 'string' && (item.description.trim() || inlineEdit) ? (
+                            <p className="rv-feature-desc">
+                              {editableItemField('items', i, 'description', item.description, {
+                                placeholder: 'Description...',
+                                multiline: true,
+                              })}
+                            </p>
                           ) : null}
                         </article>
                       );
@@ -614,20 +747,26 @@ export function RVCMSBlockRenderer({
                     : 'rv-stats-cols-4';
               return (
                 <section id={sectionId} className="rv-section-block rv-section-space">
-                  {heading ? (
-                    <SectionHeader
-                      eyebrow={t.stats}
-                      heading={heading}
-                      showLines={showEyebrowLines}
-                    />
-                  ) : null}
+                  {heading || inlineEdit ? renderSectionHeading(t.stats, heading) : null}
                   <div className={`rv-stats-strip ${colClass}`}>
                     {items.map((item, i) => (
                       <div key={i} className="rv-stat-cell">
-                        <div className="rv-stat-value">{String(item.value ?? '')}</div>
-                        <div className="rv-stat-label">{String(item.label ?? '')}</div>
-                        {typeof item.note === 'string' && item.note.trim() ? (
-                          <div className="rv-stat-note">{item.note}</div>
+                        <div className="rv-stat-value">
+                          {editableItemField('items', i, 'value', String(item.value ?? ''), {
+                            placeholder: '100+',
+                          })}
+                        </div>
+                        <div className="rv-stat-label">
+                          {editableItemField('items', i, 'label', String(item.label ?? ''), {
+                            placeholder: 'Label',
+                          })}
+                        </div>
+                        {typeof item.note === 'string' && (item.note.trim() || inlineEdit) ? (
+                          <div className="rv-stat-note">
+                            {editableItemField('items', i, 'note', item.note, {
+                              placeholder: 'Note',
+                            })}
+                          </div>
                         ) : null}
                       </div>
                     ))}
@@ -648,24 +787,35 @@ export function RVCMSBlockRenderer({
                 <section id={sectionId} className="rv-split rv-section-block">
                   <div className={`rv-split-grid${imageLeft ? ' rv-split-left' : ''}`}>
                     <div className="rv-split-copy">
-                      {typeof block.eyebrow === 'string' && block.eyebrow.trim() ? (
-                        <span className="rv-badge">{block.eyebrow}</span>
+                      {typeof block.eyebrow === 'string' && (block.eyebrow.trim() || inlineEdit) ? (
+                        <span className="rv-badge">
+                          {editableField('eyebrow', block.eyebrow, { placeholder: 'Eyebrow' })}
+                        </span>
                       ) : null}
-                      <h2 className="rv-split-heading">{String(block.heading ?? '')}</h2>
-                      {typeof block.body === 'string' && block.body.trim() ? (
-                        <p className="rv-split-body">{block.body}</p>
+                      <h2 className="rv-split-heading">
+                        {editableField('heading', String(block.heading ?? ''), {
+                          placeholder: 'Section heading',
+                        })}
+                      </h2>
+                      {typeof block.body === 'string' && (block.body.trim() || inlineEdit) ? (
+                        <p className="rv-split-body">
+                          {editableField('body', block.body, {
+                            placeholder: 'Body copy...',
+                            multiline: true,
+                          })}
+                        </p>
                       ) : null}
                       {ctaUrl ? (
                         <a
                           href={localizeHref(ctaUrl, activeLocale)}
                           className="rv-btn rv-btn-lg"
                         >
-                          <span>{String(block.ctaLabel || t.learnMore)}</span>
+                          <span>{editableField('ctaLabel', String(block.ctaLabel || t.learnMore))}</span>
                           <span aria-hidden="true">→</span>
                         </a>
                       ) : null}
                     </div>
-                    <div className="rv-split-media">
+                    <div className={`rv-split-media${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}>
                       {imageUrl ? (
                         <div className="rv-split-frame">
                           <img src={imageUrl} alt={imageAlt} className="rv-split-img" />
@@ -688,6 +838,7 @@ export function RVCMSBlockRenderer({
                           </div>
                         </div>
                       )}
+                      {renderPhotoPill('imageUrl')}
                     </div>
                   </div>
                 </section>
@@ -705,11 +856,7 @@ export function RVCMSBlockRenderer({
                   : undefined;
               return (
                 <section id={sectionId} className="rv-section-block rv-section-space">
-                  <SectionHeader
-                    eyebrow={t.testimonials}
-                    heading={heading}
-                    showLines={showEyebrowLines}
-                  />
+                  {renderSectionHeading(t.testimonials, heading)}
                   <div className="rv-testimonials-grid">
                     {items.map((item, i) => {
                       const author = String(item.author ?? 'Anonymous');
@@ -721,7 +868,10 @@ export function RVCMSBlockRenderer({
                             “
                           </div>
                           <blockquote className="rv-testimonial-quote">
-                            {String(item.quote ?? '')}
+                            {editableItemField('items', i, 'quote', String(item.quote ?? ''), {
+                              placeholder: 'Quote...',
+                              multiline: true,
+                            })}
                           </blockquote>
                           <figcaption className="rv-testimonial-footer">
                             {avatarUrl ? (
@@ -734,9 +884,17 @@ export function RVCMSBlockRenderer({
                               <span className="rv-avatar">{initial}</span>
                             )}
                             <div>
-                              <div className="rv-author-name">{author}</div>
-                              {typeof item.role === 'string' && item.role.trim() ? (
-                                <div className="rv-author-role">{item.role}</div>
+                              <div className="rv-author-name">
+                                {editableItemField('items', i, 'author', author, {
+                                  placeholder: 'Author',
+                                })}
+                              </div>
+                              {typeof item.role === 'string' && (item.role.trim() || inlineEdit) ? (
+                                <div className="rv-author-role">
+                                  {editableItemField('items', i, 'role', item.role, {
+                                    placeholder: 'Role / Company',
+                                  })}
+                                </div>
                               ) : null}
                             </div>
                           </figcaption>
@@ -772,6 +930,13 @@ export function RVCMSBlockRenderer({
                     eyebrow={t.pricing}
                     heading={heading}
                     showLines={showEyebrowLines}
+                    editableHeading={
+                      inlineEdit
+                        ? editableField('heading', heading ?? '', {
+                            placeholder: activeLocale === 'id' ? 'Judul harga...' : 'Pricing heading...',
+                          })
+                        : undefined
+                    }
                   />
                   <div className="rv-pricing-grid">
                     {plans.map((plan, i) => {
@@ -847,6 +1012,13 @@ export function RVCMSBlockRenderer({
                     eyebrow={t.editorial}
                     heading={heading}
                     showLines={showEyebrowLines}
+                    editableHeading={
+                      inlineEdit
+                        ? editableField('heading', heading ?? '', {
+                            placeholder: activeLocale === 'id' ? 'Judul artikel...' : 'Articles heading...',
+                          })
+                        : undefined
+                    }
                   />
                   <div className="rv-posts-grid">
                     {slice.map((post) => {
@@ -949,6 +1121,13 @@ export function RVCMSBlockRenderer({
                     eyebrow={t.gallery}
                     heading={heading}
                     showLines={showEyebrowLines}
+                    editableHeading={
+                      inlineEdit
+                        ? editableField('heading', heading ?? '', {
+                            placeholder: activeLocale === 'id' ? 'Judul galeri...' : 'Gallery heading...',
+                          })
+                        : undefined
+                    }
                   />
                   <RVCMSGalleryLightbox
                     items={items}
@@ -976,12 +1155,7 @@ export function RVCMSBlockRenderer({
                   aria-label={faqHeadingId ? undefined : 'Frequently Asked Questions'}
                   className={`rv-faq-wrap rv-section-block rv-section-space${isFaqSplit ? ' rv-faq-split' : ''}`}
                 >
-                  <SectionHeader
-                    eyebrow={t.questions}
-                    heading={heading}
-                    headingId={faqHeadingId}
-                    showLines={showEyebrowLines}
-                  />
+                  {renderSectionHeading(t.questions, heading, faqHeadingId)}
                   <div className="rv-faq-list">
                     {items.map((item, i) => (
                       <details key={i} className="rv-faq-details">
@@ -998,10 +1172,17 @@ export function RVCMSBlockRenderer({
                           >
                             <path d="M6 3.5L10.5 8L6 12.5" />
                           </svg>
-                          <span>{String(item.question ?? '')}</span>
+                          <span>
+                            {editableItemField('items', i, 'question', String(item.question ?? ''), {
+                              placeholder: 'Question...',
+                            })}
+                          </span>
                         </summary>
                         <div className="rv-faq-answer">
-                          {String(item.answer ?? '')}
+                          {editableItemField('items', i, 'answer', String(item.answer ?? ''), {
+                            placeholder: 'Answer...',
+                            multiline: true,
+                          })}
                         </div>
                       </details>
                     ))}
@@ -1027,6 +1208,13 @@ export function RVCMSBlockRenderer({
                     eyebrow={t.contact}
                     heading={heading}
                     showLines={showEyebrowLines}
+                    editableHeading={
+                      inlineEdit
+                        ? editableField('heading', heading ?? '', {
+                            placeholder: activeLocale === 'id' ? 'Judul formulir...' : 'Form heading...',
+                          })
+                        : undefined
+                    }
                   />
                   <RVCMSFormEmbed formSlug={slug} apiBasePath={apiBasePath} />
                 </section>
@@ -1044,7 +1232,7 @@ export function RVCMSBlockRenderer({
               return (
                 <section
                   id={sectionId}
-                  className={`rv-cta-banner rv-section-block${isCtaSplit ? ' rv-cta-split' : ''}${bgImageUrl ? ' rv-cta-has-bg' : ''}`}
+                  className={`rv-cta-banner rv-section-block${isCtaSplit ? ' rv-cta-split' : ''}${bgImageUrl ? ' rv-cta-has-bg' : ''}${inlineEdit?.onPickImage ? ' rv-studio-img-editable' : ''}`}
                 >
                   {bgImageUrl ? (
                     <>
@@ -1057,19 +1245,29 @@ export function RVCMSBlockRenderer({
                       <div className="rv-cta-bg-scrim" aria-hidden="true" />
                     </>
                   ) : null}
+                  {renderPhotoPill('backgroundImageUrl')}
                   <div className="rv-cta-inner">
                     <div className="rv-cta-eyebrow">{t.ready}</div>
                     <h2 className="rv-cta-heading">
-                      {String(block.heading ?? 'Ready to launch?')}
+                      {editableField('heading', String(block.heading ?? (inlineEdit ? '' : 'Ready to launch?')), {
+                        placeholder: 'Ready to launch?',
+                      })}
                     </h2>
-                    {description ? <p className="rv-cta-desc">{description}</p> : null}
+                    {description || inlineEdit ? (
+                      <p className="rv-cta-desc">
+                        {editableField('description', description, {
+                          placeholder: activeLocale === 'id' ? 'Deskripsi singkat...' : 'Short description...',
+                          multiline: true,
+                        })}
+                      </p>
+                    ) : null}
                     {buttonUrl ? (
                       <div className="rv-cta-actions">
                         <a
                           href={localizeHref(buttonUrl, activeLocale)}
                           className="rv-btn rv-btn-lg"
                         >
-                          <span>{String(block.buttonLabel || t.learnMore)}</span>
+                          <span>{editableField('buttonLabel', String(block.buttonLabel || t.learnMore))}</span>
                           <span aria-hidden="true">→</span>
                         </a>
                       </div>
@@ -1085,11 +1283,31 @@ export function RVCMSBlockRenderer({
         })();
 
         if (!content) return null;
-        return (
-          <div key={key} {...rvcmsBlockProps(fieldName, idx, blockType)}>
+        const wrapped = (
+          <div
+            key={key}
+            className={wrapStyle.className}
+            style={wrapStyle.style}
+            {...wrapStyle.dataAttrs}
+            {...rvcmsBlockProps(fieldName, idx, blockType)}
+          >
             {content}
           </div>
         );
+        if (renderBlockWrapper) {
+          return (
+            <div key={key}>
+              {renderBlockWrapper({
+                index: idx,
+                block,
+                blockType: blockType ?? 'section',
+                hidden: wrapStyle.hidden,
+                children: wrapped,
+              })}
+            </div>
+          );
+        }
+        return wrapped;
       })}
     </div>
   );

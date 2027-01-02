@@ -5,6 +5,7 @@ import type {
   AiContentLength,
   AiContentMode,
   AiContentTone,
+  AiEditBlockResult,
   AiGenerateBlocksResult,
   AiGenerateContentResult,
   AiGenerateSchemaResult,
@@ -1109,6 +1110,24 @@ export class RVCMSApiClient {
   }): Promise<AiGenerateBlocksResult> {
     return this.request<AiGenerateBlocksResult>(
       '/plugins/ai-assistant/generate-blocks',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  aiEditBlock(body: {
+    collection: string;
+    field: string;
+    block: Record<string, unknown>;
+    prompt: string;
+    tone?: AiContentTone;
+    locale?: string;
+  }): Promise<AiEditBlockResult> {
+    return this.request<AiEditBlockResult>(
+      '/plugins/ai-assistant/edit-block',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

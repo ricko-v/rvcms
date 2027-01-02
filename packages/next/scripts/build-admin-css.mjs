@@ -39,3 +39,9 @@ await writeFile(themesOutPath, themesCss, 'utf8');
 console.log(
   `CSS dist/themes/themes.css (${(Buffer.byteLength(themesCss, 'utf8') / 1024).toFixed(2)} KB)`,
 );
+
+const combinedAdminCss = `${result.css}\n\n/* Scoped .rv-theme-root styles for Visual Page Studio */\n${themesCss}`;
+await writeFile(outPath, combinedAdminCss, 'utf8');
+console.log(
+  `CSS dist/admin/styles.css (+themes.css: ${(Buffer.byteLength(combinedAdminCss, 'utf8') / 1024).toFixed(2)} KB)`,
+);

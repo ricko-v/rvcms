@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
+import '@rvcms/next/themes.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],

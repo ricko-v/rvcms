@@ -172,4 +172,68 @@ describe('Zod schema generator', () => {
       maintenanceMode: true,
     });
   });
+
+  it('validates and preserves optional _style metadata on blocks while rejecting invalid colors/enums', () => {
+    const schema = buildCollectionSchema(kitchenSinkCollection, 'create');
+    const valid = validateWithSchema(schema, {
+      title: 'Styled Page',
+      body: { type: 'doc', content: [] },
+      category: 'tech',
+      slug: 'styled-page',
+      layout: [
+        {
+          blockType: 'hero',
+          heading: 'Hello',
+          _style: {
+            bgColor: '#111827',
+            textColor: '#f8fafc',
+            accentColor: '#38bdf8',
+            paddingY: 'spacious',
+            align: 'center',
+            hidden: true,
+          },
+        },
+      ],
+    });
+    expect((valid.layout as Array<Record<string, unknown>>)[0]?._style).toEqual({
+      bgColor: '#111827',
+      textColor: '#f8fafc',
+      accentColor: '#38bdf8',
+      paddingY: 'spacious',
+      align: 'center',
+      hidden: true,
+    });
+
+    expect(() =>
+      validateWithSchema(schema, {
+        title: 'Bad Style',
+        body: { type: 'doc', content: [] },
+        category: 'tech',
+        slug: 'bad-style',
+        layout: [
+          {
+            blockType: 'hero',
+            heading: 'Oops',
+            _style: { bgColor: 'red; background:url(evil)' },
+          },
+        ],
+      }),
+    ).toThrow(ValidationError);
+
+    expect(() =>
+      validateWithSchema(schema, {
+        title: 'Bad Padding',
+        body: { type: 'doc', content: [] },
+        category: 'tech',
+        slug: 'bad-padding',
+        layout: [
+          {
+            blockType: 'hero',
+            heading: 'Oops',
+            _style: { paddingY: 'huge' },
+          },
+        ],
+      }),
+    ).toThrow(ValidationError);
+  });
 });
